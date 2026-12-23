@@ -1,0 +1,12 @@
+{
+  "name": "komut-kutuphanesi",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"tests/*.test.mjs\"",
+    "yayinla": "node yayinla.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "4.171.0"
+  }
+}

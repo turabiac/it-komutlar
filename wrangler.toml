@@ -1,0 +1,20 @@
+# IT komut kütüphanesi: site/ it.turabidenizturgut.xyz'de, Cloudflare Access arkasında, başka hiçbir adreste değil.
+# Yayın: npm run yayinla. TEAM_DOMAIN, POLICY_AUD ve ALLOWED_EMAIL Worker secret'ıdır, buraya yazılmaz.
+name = "it-komutlar"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = false
+preview_urls = false
+routes = [{ pattern = "it.turabidenizturgut.xyz", custom_domain = true }]
+
+# Her istek önce Worker'dan geçer: hiçbir dosya Access denetimi olmadan verilmez.
+[assets]
+directory = "./site"
+binding = "ASSETS"
+run_worker_first = true
+
+# Favoriler ve kendi eklenen komutlar. Tablo: npx wrangler d1 execute it-komutlar --remote --file schema.sql
+[[d1_databases]]
+binding = "DB"
+database_name = "it-komutlar"
+database_id = "e0ce3469-3033-4e05-87f5-cf661369d09c"

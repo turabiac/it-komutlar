@@ -1,0 +1,352 @@
+import { KOMUTLAR, KATEGORI, CAGRI, DEGISKEN, GENEL } from "./komutlar.js";
+import { yerler, hazirla, sade, dizinle, puan, bicimler } from "./cekirdek.js";
+
+const $ = id => document.getElementById(id);
+const KAT = Object.fromEntries(KATEGORI);
+const KABUK = { ps: "PowerShell", cmd: "CMD", run: "Win+R" };
+const BAS = "\uE000", SON = "\uE001";   // doldurulan değerin sınırları: ekranda altı çizilir, kopyada atılır
+
+// Düğümleri tek yerden kurar; metin hep textContent olarak girer.
+function el(ad, ozellik = {}, ...cocuk) {
+  const e = document.createElement(ad);
+  for (const [k, v] of Object.entries(ozellik)) {
+    if (v == null || v === false) continue;
+    if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (k === "class") e.className = v;
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  e.append(...cocuk.flat().filter(c => c != null && c !== false));
+  return e;
+}
+
+const yerel = {
+  oku(k, yoksa) { try { return JSON.parse(localStorage.getItem("komut." + k)) ?? yoksa; } catch { return yoksa; } },
+  yaz(k, v) { try { localStorage.setItem("komut." + k, JSON.stringify(v)); } catch { /* depolama kapalıysa yalnızca hatırlamaz */ } },
+};
+
+let deger = yerel.oku("deger", {});
+let kip = yerel.oku("kip", "yerel");
+let kimlik = yerel.oku("kimlik", true);
+let son = yerel.oku("son", []);
+let durum = yerel.oku("durum", { fav: [], own: [] });
+let rev = null;            // sunucudaki sürüm; null: henüz okunmadı
+let gorunum = "tum", secili = -1, gosterilen = [];
+
+// ---------- Sunucuyla eşitleme (favoriler ve eklenen komutlar)
+async function api(yontem, govde) {
+  const y = await fetch("/api/durum", {
+    method: yontem, redirect: "manual", cache: "no-store",
+    headers: { "X-Requested-With": "XMLHttpRequest", ...(govde && { "Content-Type": "application/json" }) },
+    body: govde && JSON.stringify(govde),
+  });
+  if (y.type === "opaqueredirect" || y.status === 401 || y.status === 403) throw new Error("oturum");
+  if (!y.ok && y.status !== 409) throw new Error("sunucu");
+  return { catisma: y.status === 409, ...(await y.json()) };
+}
+
+function esitYaz(metin) { $("esit").textContent = metin; }
+function esitHata(e) {
+  esitYaz(e.message === "oturum" ? "Oturum doldu, sayfayı yenile" : "Eşitlenemedi, bu cihazda duruyor");
+}
+
+let bekleyen = yerel.oku("bekleyen", false), sira = Promise.resolve();
+function al(y) { rev = y.rev; durum = { fav: y.veri.fav || [], own: y.veri.own || [] }; yerel.yaz("durum", durum); }
+
+async function yukle() {
+  try {
+    const y = await api("GET");
+    if (bekleyen) {   // çevrimdışı yapılmış değişiklik: iki tarafı birleştir, hiçbir komut kaybolmasın
+      const buradaki = durum;
+      al(y);
+      durum = {
+        fav: [...new Set([...buradaki.fav, ...durum.fav])],
+        own: [...buradaki.own, ...durum.own.filter(o => !buradaki.own.some(b => b.id === o.id))],
+      };
+      const z = await api("PUT", { rev, veri: durum });
+      if (z.catisma) throw new Error("sunucu");
+      al({ rev: z.rev, veri: durum });
+      bekleyen = false; yerel.yaz("bekleyen", false);
+    } else al(y);
+    esitYaz("Eşitlendi");
+    ciz();
+  } catch (e) { esitHata(e); }
+}
+
+// Değişikliği hemen gösterir, sonra kaydeder. Başka cihaz araya girdiyse onun sürümüne yeniden uygular.
+function degistir(uygula) {
+  durum = structuredClone(durum);
+  uygula(durum);
+  yerel.yaz("durum", durum);
+  bekleyen = true; yerel.yaz("bekleyen", true);
+  ciz();
+  sira = sira.then(async () => {
+    if (rev === null) return yukle();
+    esitYaz("Kaydediliyor…");
+    try {
+      let y = await api("PUT", { rev, veri: durum });
+      for (let i = 0; y.catisma && i < 4; i++) {
+        al(y); durum = structuredClone(durum); uygula(durum);
+        y = await api("PUT", { rev, veri: durum });
+      }
+      if (y.catisma) throw new Error("sunucu");
+      rev = y.rev;
+      yerel.yaz("durum", durum);
+      bekleyen = false; yerel.yaz("bekleyen", false);
+      esitYaz("Eşitlendi");
+      ciz();
+    } catch (e) { esitHata(e); }
+  });
+}
+
+// ---------- Komutlar ve arama
+const dizin = new Map(KOMUTLAR.map(k => [k.id, dizinle(k, KAT[k.k])]));
+const tumu = () => [...durum.own, ...KOMUTLAR];
+const bul = id => durum.own.find(k => k.id === id) || KOMUTLAR.find(k => k.id === id);
+
+function secilenler() {
+  const kelimeler = sade($("ara").value).split(/\s+/).filter(Boolean);
+  const kabuk = $("kabuk").value;
+  let liste, baslik;
+  if (kelimeler.length) {
+    baslik = "Sonuçlar";
+    liste = tumu().map((k, i) => [k, puan(dizin.get(k.id) || dizinle(k, KAT[k.k]), kelimeler), i])
+      .filter(x => x[1]).sort((a, b) => b[1] - a[1] || a[2] - b[2]).map(x => x[0]);
+  } else if (gorunum === "favoriler") { baslik = "Favoriler"; liste = durum.fav.map(bul).filter(Boolean); }
+  else if (gorunum === "son") { baslik = "Son kopyalananlar"; liste = son.map(bul).filter(Boolean); }
+  else if (gorunum === "benim") { baslik = "Eklediklerim"; liste = durum.own; }
+  else if (gorunum.startsWith("cagri-")) {
+    const c = CAGRI.find(c => "cagri-" + c[0] === gorunum);
+    baslik = c[1]; liste = c[2].map(bul).filter(Boolean);
+  } else if (KAT[gorunum]) { baslik = KAT[gorunum]; liste = tumu().filter(k => k.k === gorunum); }
+  else { baslik = "Bütün komutlar"; liste = tumu(); }
+  if (kabuk) liste = liste.filter(k => (k.s || "ps") === kabuk);
+  return { baslik, liste, kelimeler };
+}
+
+// ---------- Kod görünümü
+const isaretli = () => new Proxy({}, { get: (_, ad) => DEGISKEN[ad] ? BAS + (deger[ad]?.trim() || DEGISKEN[ad][1]) + SON : undefined });
+const RENK = /('(?:[^'])*'|"(?:[^"])*")|(\$[\w:]+)|((?<=[\s(])-[A-Za-z]\w*)|(\b[A-Z][A-Za-z]+-[A-Z]\w+)/g;
+
+function parcala(metin, sinif, hedef) {
+  metin.split(BAS).forEach((p, i) => {
+    const [ic, dis] = i && p.includes(SON) ? p.split(SON) : [null, p];
+    if (ic !== null) hedef.append(el("mark", { class: sinif }, ic));
+    if (dis) hedef.append(sinif ? el("span", { class: sinif }, dis) : dis);
+  });
+}
+function renklendir(kod, metin, kabuk) {
+  kod.replaceChildren();
+  if (kabuk !== "ps") return parcala(metin, null, kod);
+  let i = 0;
+  for (const m of metin.matchAll(RENK)) {
+    parcala(metin.slice(i, m.index), null, kod);
+    parcala(m[0], m[1] ? "t-s" : m[2] ? "t-v" : m[3] ? "t-p" : "t-c", kod);
+    i = m.index + m[0].length;
+  }
+  parcala(metin.slice(i), null, kod);
+}
+const temiz = metin => metin.replaceAll(BAS, "").replaceAll(SON, "");
+
+async function kopyala(metin, dugme, id) {
+  try {
+    await navigator.clipboard.writeText(metin);
+    dugme.textContent = "Kopyalandı"; dugme.classList.add("tamam");
+    setTimeout(() => { dugme.textContent = "Kopyala"; dugme.classList.remove("tamam"); }, 1400);
+  } catch {
+    const a = getSelection(); a.removeAllRanges();
+    const r = document.createRange(); r.selectNodeContents(dugme.parentElement.querySelector("code")); a.addRange(r);
+    bildir("Tarayıcı panoya izin vermedi. Komut seçildi, Ctrl+C ile kopyala.");
+  }
+  if (id) {
+    son = [id, ...son.filter(x => x !== id)].slice(0, 20);
+    yerel.yaz("son", son);
+    menuCiz();
+  }
+}
+
+function kutu(k) {
+  const kod = el("code"), ad = el("span", { class: "ad" });
+  const dugme = el("button", { type: "button" }, "Kopyala");
+  const kap = el("div", { class: "kutu" }, el("pre", {}, ad, kod), dugme);
+  let metin = "";
+  kap.yenile = () => {
+    const h = hazirla(k, kip, isaretli(), kimlik);
+    metin = temiz(h.metin);
+    kap.className = "kutu " + h.kabuk;
+    ad.textContent = KABUK[h.kabuk];
+    dugme.setAttribute("aria-label", "Kopyala: " + k.t);
+    renklendir(kod, h.metin, h.kabuk);
+  };
+  dugme.addEventListener("click", () => kopyala(metin, dugme, k.sabit ? null : k.id));
+  kap.yenile();
+  return kap;
+}
+
+// Aranan kelimeyi başlık ve açıklamada işaretler. sade() harf sayısını değiştirdiğinde (ör. İ) işaretlemeden bırakır.
+function vurgula(metin, kelimeler) {
+  const s = [...metin].map(h => sade(h)).join("");
+  if (!kelimeler.length || s.length !== metin.length) return [metin];
+  const parca = []; let i = 0;
+  while (i < metin.length) {
+    let en = null;
+    for (const w of kelimeler.flatMap(bicimler)) {
+      const j = w.length > 1 ? s.indexOf(w, i) : -1;
+      if (j >= 0 && (!en || j < en[0])) en = [j, w.length];
+    }
+    if (!en) break;
+    parca.push(metin.slice(i, en[0]), el("mark", {}, metin.slice(en[0], en[0] + en[1])));
+    i = en[0] + en[1];
+  }
+  parca.push(metin.slice(i));
+  return parca.filter(p => p !== "");
+}
+
+function kart(k, sirano, kelimeler) {
+  const nerede = k.w || "pc", uzakta = kip !== "yerel", fav = durum.fav.includes(k.id), benim = durum.own.includes(k);
+  const yer = [...new Set(yerler(k.c + (k.u || "")))].filter(y => DEGISKEN[y] && !GENEL.includes(y));
+  return el("article", { "data-id": k.id },
+    el("header", {},
+      el("h3", {}, sirano ? el("span", {}, sirano + ". ") : null, ...vurgula(k.t, kelimeler)),
+      benim && el("button", { type: "button", onclick: () => formAc(k) }, "Düzenle"),
+      el("button", { type: "button", "aria-pressed": String(fav), "aria-label": "Favori: " + k.t, onclick: () => degistir(d => {
+        d.fav = d.fav.includes(k.id) ? d.fav.filter(x => x !== k.id) : [...d.fav, k.id];
+      }) }, fav ? "★ Favori" : "☆ Favori")),
+    k.k !== "kisayol" && el("ul", { class: "etiket" },
+      uzakta && nerede === "kul" && k.s !== "run" ? el("li", { class: "hayir" }, "Uzaktan çalışmaz, PC başında çalıştır") : null,
+      nerede === "ben" && el("li", {}, "Kendi sunucundan"),
+      nerede === "kul" && !uzakta && el("li", {}, "PC başında"),
+      k.a && el("li", {}, "Yönetici"),
+      k.y === 1 && el("li", { class: "y1" }, "Değişiklik yapar"),
+      k.y === 2 && el("li", { class: "y2" }, "Dikkat"),
+      k.b && el("li", { class: "y1" }, "Yeniden başlatma ister")),
+    k.d && el("p", { class: "acik" }, ...vurgula(k.d, kelimeler)),
+    kutu(k),
+    yer.length > 0 && el("div", { class: "yer" }, yer.map(alan)),
+    k.n && el("p", { class: "not" }, el("b", {}, k.y === 2 ? "Dikkat: " : "Not: "), ...vurgula(k.n, kelimeler)));
+}
+
+function alan(ad) {
+  return el("label", {}, DEGISKEN[ad][0], Object.assign(el("input", {
+    "data-ad": ad, placeholder: DEGISKEN[ad][1], autocomplete: "off", spellcheck: "false", maxlength: "260",
+    oninput: e => {
+      deger = { ...deger, [ad]: e.target.value };
+      yerel.yaz("deger", deger);
+      for (const i of document.querySelectorAll(`input[data-ad="${ad}"]`)) if (i !== e.target) i.value = e.target.value;
+      for (const x of document.querySelectorAll(".kutu")) x.yenile?.();
+    },
+  }), { value: deger[ad] || "" }));
+}
+
+// ---------- Çizim
+function menuCiz() {
+  const say = kat => tumu().filter(k => k.k === kat).length;
+  const bag = (id, ad, n) => el("a", { href: "#" + id, "aria-current": gorunum === id && !$("ara").value ? "page" : null }, ad, el("span", {}, String(n)));
+  $("menu").replaceChildren(
+    bag("tum", "Bütün komutlar", tumu().length), bag("favoriler", "Favoriler", durum.fav.filter(bul).length),
+    bag("son", "Son kopyalananlar", son.filter(bul).length), bag("benim", "Eklediklerim", durum.own.length),
+    el("hr"), ...KATEGORI.map(([id, ad]) => bag(id, ad, say(id))));
+}
+
+const BOS = {
+  favoriler: "Henüz favori yok. Bir komutun sağ üstündeki yıldıza basınca burada toplanır ve diğer cihazlarında da görünür.",
+  son: "Kopyaladığın komutlar burada birikir. Bu liste yalnızca bu tarayıcıda durur.",
+  benim: "Kendi komutlarını buraya ekleyebilirsin. Aramada ve kategorisinde diğerleriyle birlikte çıkar.",
+};
+
+function ciz() {
+  const { baslik, liste, kelimeler } = secilenler();
+  gosterilen = liste;
+  const adimli = gorunum.startsWith("cagri-") && !kelimeler.length;
+  $("baslik").replaceChildren(baslik, el("small", {}, adimli ? liste.length + " adım, sırayla" : liste.length + " komut"));
+  $("cagrilar").hidden = kelimeler.length > 0 || !(gorunum === "tum" || adimli);
+  $("cagri-liste").replaceChildren(...CAGRI.map(c => el("a", { href: "#cagri-" + c[0], "aria-current": gorunum === "cagri-" + c[0] ? "page" : null }, c[1])));
+  $("liste").className = liste.length && liste.every(k => k.k === "kisayol") ? "kisa" : "";
+  $("liste").replaceChildren(...liste.map((k, i) => kart(k, adimli ? i + 1 : 0, kelimeler)));
+  if (!liste.length)
+    $("liste").append(el("div", { class: "bos" }, el("p", {}, kelimeler.length ? "Bu aramayla eşleşen komut yok. Daha az kelimeyle dene ya da kendi komutunu ekle." : BOS[gorunum] || "Bu kabukta komut yok."),
+      kelimeler.length || gorunum === "benim" ? el("button", { type: "button", onclick: () => formAc() }, "Komut ekle") : null));
+  secili = -1;
+  if (kelimeler.length && liste.length) sec(0, false);
+  menuCiz();
+}
+
+function sec(i, kaydir = true) {
+  const k = $("liste").querySelectorAll("article");
+  k[secili]?.classList.remove("secili");
+  secili = Math.max(0, Math.min(i, k.length - 1));
+  k[secili]?.classList.add("secili");
+  if (kaydir) k[secili]?.scrollIntoView({ block: "nearest" });
+}
+
+function kipCiz() {
+  $("kimlik").hidden = kip === "yerel";
+  $("kip-" + kip).checked = true;
+  $("kimlik-var").checked = kimlik;
+}
+
+let zaman;
+function bildir(metin, dugme, is) {
+  clearTimeout(zaman);
+  $("bildirim").replaceChildren(metin, ...(dugme ? [el("button", { type: "button", onclick: () => { $("bildirim").replaceChildren(); is(); } }, dugme)] : []));
+  zaman = setTimeout(() => $("bildirim").replaceChildren(), dugme ? 9000 : 5000);
+}
+
+// ---------- Kendi komutun
+let duzenlenen = null;
+function formAc(k) {
+  duzenlenen = k?.id || null;
+  $("form-bas").textContent = k ? "Komutu düzenle" : "Komut ekle";
+  $("f-t").value = k?.t || $("ara").value; $("f-s").value = k?.s || "ps"; $("f-k").value = k?.k || (KAT[gorunum] ? gorunum : "onarim");
+  $("f-w").value = k?.w || "pc"; $("f-c").value = k?.c || ""; $("f-d").value = k?.d || ""; $("f-n").value = k?.n || "";
+  $("f-sil").hidden = !k;
+  $("form").showModal();
+}
+$("form-ic").addEventListener("submit", () => {
+  const id = duzenlenen || "own-" + crypto.randomUUID().slice(0, 13);
+  const yeni = { id, t: $("f-t").value.trim(), s: $("f-s").value, k: $("f-k").value, w: $("f-w").value, c: $("f-c").value.replace(/\r\n/g, "\n").trim(), d: $("f-d").value.trim(), n: $("f-n").value.trim() };
+  degistir(d => { d.own = d.own.some(k => k.id === id) ? d.own.map(k => k.id === id ? yeni : k) : [yeni, ...d.own]; });
+  bildir("Kaydedildi: " + yeni.t);
+});
+$("f-vaz").addEventListener("click", () => $("form").close());
+$("f-sil").addEventListener("click", () => {
+  const eski = bul(duzenlenen), favdi = durum.fav.includes(eski.id);
+  $("form").close();
+  degistir(d => { d.own = d.own.filter(k => k.id !== eski.id); d.fav = d.fav.filter(x => x !== eski.id); });
+  bildir("Silindi: " + eski.t, "Geri al", () => degistir(d => { d.own = [eski, ...d.own.filter(k => k.id !== eski.id)]; if (favdi) d.fav = [...d.fav, eski.id]; }));
+});
+$("ekle").addEventListener("click", () => formAc());
+
+// ---------- Olaylar
+$("ara").addEventListener("input", () => { ciz(); scrollTo(0, 0); });
+$("kabuk").addEventListener("change", ciz);
+for (const r of document.querySelectorAll("input[name=kip]")) r.addEventListener("change", () => { kip = r.value; yerel.yaz("kip", kip); kipCiz(); ciz(); });
+$("kimlik-var").addEventListener("change", e => { kimlik = e.target.checked; yerel.yaz("kimlik", kimlik); ciz(); });
+
+$("ara").addEventListener("keydown", e => {
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); sec(secili + (e.key === "ArrowDown" ? 1 : -1)); }
+  else if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); $("liste").querySelectorAll("article")[secili]?.querySelector(".kutu>button").click(); }
+  else if (e.key === "Escape" && $("ara").value) { e.preventDefault(); $("ara").value = ""; ciz(); }
+});
+addEventListener("keydown", e => {
+  if ($("form").open) return;
+  const yaziyor = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
+  if ((e.key === "/" && !yaziyor) || (e.key.toLowerCase() === "k" && (e.ctrlKey || e.metaKey))) { e.preventDefault(); $("ara").focus(); $("ara").select(); }
+});
+
+function rota() {
+  const h = decodeURIComponent(location.hash.slice(1));
+  gorunum = h && (KAT[h] || ["tum", "favoriler", "son", "benim"].includes(h) || CAGRI.some(c => "cagri-" + c[0] === h)) ? h : "tum";
+  $("ara").value = "";
+  ciz();
+}
+addEventListener("hashchange", () => { rota(); scrollTo(0, 0); });
+// Aynı bağlantıya ikinci tıklama hashchange üretmez; arama açıkken kategoriye dönmek için.
+$("menu").addEventListener("click", e => { if (e.target.closest("a") && $("ara").value) setTimeout(rota); });
+
+$("genel").append(...GENEL.map(alan));
+$("f-k").append(...KATEGORI.map(([id, ad]) => el("option", { value: id }, ad)));
+$("kimlik-kod").append(kutu({ id: "cred", sabit: true, w: "ben", t: "Admin kimliği", c: KOMUTLAR.find(k => k.id === "cred").c }));
+if (matchMedia("(max-width:640px)").matches) $("alanlar").open = false;
+kipCiz();
+rota();
+if (location.protocol === "https:" || location.hostname === "localhost") yukle();
