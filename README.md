@@ -6,6 +6,7 @@ https://it.turabidenizturgut.xyz: service desk için aranabilir CMD / PowerShell
 |---|---|
 | `site/komutlar.js` | Bütün komutlar, kategoriler ve "sık gelen çağrılar". Komut eklemek için burası (alanlar dosyanın başında). |
 | `site/cekirdek.js` | Yer tutucuları doldurma, Invoke-Command ile sarmalama, arama. |
+| `site/mesaj.js` | Talep notu: hangi komut hangi iş, işin sonuç düğmeleri ve kapanış mesajının cümleleri. Yeni komut ya bir işe bağlanır ya da `tests/mesaj.test.mjs` içindeki `MESAJSIZ` listesine yazılır. |
 | `site/app.js`, `style.css` | Arayüz. |
 | `site/_headers` | Açık dosyaların güvenlik başlıkları (CSP, noindex). |
 | `worker.js` | Yalnızca `/hesap/*`: Access token'ını ikinci kez doğrular, `/hesap/durum`'u verir. |
@@ -26,7 +27,7 @@ Kilitli olan yalnızca `/hesap/*`. Açık bırakma: oraya yazabilen biri, sahibi
 2. Worker, Access'in imzalı token'ını yeniden doğrular (imza, süre, uygulama, takım, e-posta). Eksik ayarda bile 403 verir.
    Ayarlar Worker secret'ıdır: `TEAM_DOMAIN`, `POLICY_AUD`, `ALLOWED_EMAIL`.
 
-Üstteki alanlara yazılan PC, kullanıcı ve domain adları hiçbir yere gönderilmez, yalnızca tarayıcının localStorage'ında durur.
-Bu yüzden `komutlar.js`'e gerçek sunucu, domain ya da kişi adı yazma: o dosya herkese açık.
+Üstteki alanlara yazılan PC, kullanıcı ve domain adları ile talep notu hiçbir yere gönderilmez, yalnızca tarayıcının localStorage'ında durur.
+`komutlar.js` ve `mesaj.js`'e gerçek sunucu, domain ya da kişi adı yazma: o dosyalar herkese açık.
 
 workers.dev ve önizleme adresleri kapalı. wrangler girişi bu PC'deki diğer projelerle ortak: `wrangler logout` yapma.

@@ -54,6 +54,33 @@
     </div>
     <div id="liste"></div>
   </main>
+  <aside id="talep" aria-labelledby="talep-bas">
+    <div class="talep-ust">
+      <h2 id="talep-bas" tabindex="-1">Talep notu</h2>
+      <button type="button" id="talep-yeni">Yeni talep</button>
+      <button type="button" id="talep-kapat">Kapat</button>
+    </div>
+    <p id="talep-bos">Kopyaladığın komutlar burada adım olur. Sonucu seçersin, kapanış mesajı kendiliğinden yazılır.</p>
+    <ol id="adimlar"></ol>
+    <section id="mesaj-bol" aria-label="Kapanış mesajı">
+      <pre id="mesaj"></pre>
+      <p id="talep-eksik"></p>
+      <button type="button" id="mesaj-kopyala" class="ana">Mesajı kopyala</button>
+    </section>
+    <form id="adim-ekle">
+      <label for="adim-ad">İş ya da kendi cümlen</label>
+      <input id="adim-ad" list="isler" maxlength="300" autocomplete="off">
+      <button type="submit">Ekle</button>
+      <datalist id="isler"></datalist>
+    </form>
+    <div id="hizli" role="group" aria-label="Sık yapılan işler"></div>
+    <details id="sablon">
+      <summary>Selam ve kapanış yazısını değiştir</summary>
+      <label>Selam <textarea id="s-giris" rows="2" maxlength="1000"></textarea></label>
+      <label>Kapanış <textarea id="s-bitis" rows="6" maxlength="2000"></textarea></label>
+      <button type="button" id="s-sifir">İlk hâline döndür</button>
+    </details>
+  </aside>
 </div>
 
 <dialog id="form" aria-labelledby="form-bas">
@@ -72,6 +99,7 @@
     <div class="dugme"><button type="button" id="f-sil" class="tehlike">Sil</button><button type="button" id="f-vaz">Vazgeç</button><button type="submit" class="ana">Kaydet</button></div>
   </form>
 </dialog>
+<button type="button" id="talep-ac" aria-controls="talep" aria-expanded="false"></button>
 <div id="bildirim" role="status" aria-live="polite"></div>
 <noscript>Bu sayfa JavaScript ister.</noscript>
 </body>

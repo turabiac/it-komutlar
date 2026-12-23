@@ -1,4 +1,5 @@
 import { KOMUTLAR, KATEGORI, CAGRI, DEGISKEN, GENEL } from "./komutlar.js";
+import { ISLER, IS, HIZLI, SABLON, komuttanIs, mesaj } from "./mesaj.js";
 import { yerler, hazirla, sade, dizinle, puan, bicimler } from "./cekirdek.js";
 
 const $ = id => document.getElementById(id);
@@ -65,6 +66,7 @@ function esitHata(e) {
 function cikis(emin) {
   if (bekleyen && !emin) return bildir("Son değişikliğin henüz eşitlenmedi. Çıkarsan kaybolur.", "Yine de çık", () => cikis(true));
   for (const k of ["hesap", "hesap.durum", "bekleyen"]) yerel.sil(k);
+  talepYaz(talep.adim.filter(a => !a.ad));   // eklediğin komutların adı da hesabındır
   location.href = "/cdn-cgi/access/logout";
 }
 
@@ -177,21 +179,26 @@ function renklendir(kod, metin, kabuk) {
 }
 const temiz = metin => metin.replaceAll(BAS, "").replaceAll(SON, "");
 
-async function kopyala(metin, dugme, id) {
+async function kopyala(metin, dugme, kaynak) {
+  const ad = dugme.dataset.ad ??= dugme.textContent;
   try {
     await navigator.clipboard.writeText(metin);
     dugme.textContent = "Kopyalandı"; dugme.classList.add("tamam");
-    setTimeout(() => { dugme.textContent = "Kopyala"; dugme.classList.remove("tamam"); }, 1400);
+    setTimeout(() => { dugme.textContent = ad; dugme.classList.remove("tamam"); }, 1400);
+    return true;
   } catch {
     const a = getSelection(); a.removeAllRanges();
-    const r = document.createRange(); r.selectNodeContents(dugme.parentElement.querySelector("code")); a.addRange(r);
-    bildir("Tarayıcı panoya izin vermedi. Komut seçildi, Ctrl+C ile kopyala.");
+    const r = document.createRange(); r.selectNodeContents(kaynak); a.addRange(r);
+    bildir("Tarayıcı panoya izin vermedi. Metin seçildi, Ctrl+C ile kopyala.");
+    return false;
   }
-  if (id) {
-    son = [id, ...son.filter(x => x !== id)].slice(0, 20);
-    yerel.yaz("son", son);
-    menuCiz();
-  }
+}
+function kullanildi(k) {
+  son = [k.id, ...son.filter(x => x !== k.id)].slice(0, 20);
+  yerel.yaz("son", son);
+  menuCiz();
+  // Kendi komutunun işi bilinmez, adıyla yazılır. Bilgi okuyan hazır komutlar mesaja girmez.
+  adimEkle(...(durum.own.some(o => o.id === k.id) ? [{ is: k.id, ad: k.t }] : komuttanIs(k.id).map(is => ({ is, s: null }))));
 }
 
 function kutu(k) {
@@ -207,7 +214,7 @@ function kutu(k) {
     dugme.setAttribute("aria-label", "Kopyala: " + k.t);
     renklendir(kod, h.metin, h.kabuk);
   };
-  dugme.addEventListener("click", () => kopyala(metin, dugme, k.sabit ? null : k.id));
+  dugme.addEventListener("click", () => { kopyala(metin, dugme, kod); if (!k.sabit) kullanildi(k); });
   kap.yenile();
   return kap;
 }
@@ -321,6 +328,68 @@ function bildir(metin, dugme, is) {
   zaman = setTimeout(() => $("bildirim").replaceChildren(), dugme ? 9000 : 5000);
 }
 
+// ---------- Talep notu: kopyalanan komutlardan kapanış mesajı. Yalnızca bu tarayıcıda durur.
+let talep = yerel.oku("talep", { adim: [], zaman: 0 });
+let sablon = { ...SABLON, ...yerel.oku("sablon", {}) };
+const dar = matchMedia("(max-width:1199px)");
+
+function talepYaz(adim) {
+  talep = { adim, zaman: Date.now() };
+  yerel.yaz("talep", talep);
+  talepCiz();
+}
+function adimEkle(...yeni) {
+  const eksik = yeni.filter(y => !talep.adim.some(a => y.metin ? a.metin === y.metin : a.is === y.is));
+  if (!eksik.length) return;
+  talepYaz([...talep.adim, ...eksik]);
+  $("adimlar").lastElementChild.scrollIntoView({ block: "nearest" });
+}
+function talepYeni() {
+  const eski = talep.adim;
+  talepYaz([]);
+  bildir("Talep notu temizlendi.", "Geri al", () => talepYaz([...eski, ...talep.adim]));
+}
+function talepCiz() {
+  const odak = document.activeElement?.dataset?.odak, { adim } = talep;
+  const dugme = (ad, k, o) => el("button", { type: "button", "data-odak": k, ...o }, ad);
+  $("adimlar").replaceChildren(...adim.map((a, n) => {
+    const ad = a.metin || a.ad || IS.get(a.is)?.ad || a.is, sonuc = IS.get(a.is)?.sonuc || [], kim = a.is || a.metin;
+    return el("li", {},
+      el("div", {}, el("span", {}, ad), dugme("Çıkar", kim + "/sil", { "aria-label": "Çıkar: " + ad, onclick: () => talepYaz(talep.adim.filter((_, i) => i !== n)) })),
+      sonuc.length > 0 && el("div", { class: "sonuc", role: "group", "aria-label": ad + " sonucu" }, sonuc.map(([s], i) =>
+        dugme(s, kim + "/" + i, { "aria-pressed": String(a.s === i), onclick: () => talepYaz(talep.adim.map((x, j) => j === n ? { ...x, s: x.s === i ? null : i } : x)) }))));
+  }));
+  $("hizli").replaceChildren(...HIZLI.filter(id => !adim.some(a => a.is === id)).map(id => dugme("+ " + IS.get(id).ad, "+" + id, { onclick: () => adimEkle({ is: id, s: null }) })));
+  const eksik = adim.filter(a => IS.get(a.is)?.sonuc.length && a.s == null).length;
+  $("talep-bos").hidden = adim.length > 0;
+  $("talep-yeni").hidden = $("mesaj-bol").hidden = !adim.length;
+  $("talep-eksik").textContent = eksik ? `${eksik} adımın sonucunu seçmedin. Mesajda yalnızca yapıldığı yazıyor.` : "";
+  $("mesaj").textContent = adim.length ? mesaj(adim, sablon) : "";
+  $("talep-ac").textContent = adim.length ? `Talep notu (${adim.length})` : "Talep notu";
+  if (odak) (document.querySelector(`[data-odak="${CSS.escape(odak)}"]`) || $("adim-ad")).focus({ preventScroll: true });
+}
+function talepAc(ac) {
+  $("talep").classList.toggle("acik", ac);
+  $("talep-ac").setAttribute("aria-expanded", String(ac));
+  if (dar.matches) $(ac ? "talep-bas" : "talep-ac").focus();
+}
+$("talep-ac").addEventListener("click", () => talepAc(true));
+$("talep-kapat").addEventListener("click", () => talepAc(false));
+$("talep").addEventListener("keydown", e => { if (e.key === "Escape" && dar.matches) talepAc(false); });
+$("talep-yeni").addEventListener("click", talepYeni);
+$("adim-ekle").addEventListener("submit", e => {
+  e.preventDefault();
+  const metin = $("adim-ad").value.trim(), hazir = ISLER.find(i => sade(i[1]) === sade(metin));
+  if (metin) adimEkle(hazir ? { is: hazir[0], s: null } : { metin });
+  $("adim-ad").value = "";
+});
+$("mesaj-kopyala").addEventListener("click", async e => {
+  if (await kopyala($("mesaj").textContent, e.target, $("mesaj"))) bildir("Mesaj kopyalandı.", "Yeni talep", talepYeni);
+});
+for (const k of ["giris", "bitis"]) $("s-" + k).addEventListener("input", e => { sablon = { ...sablon, [k]: e.target.value }; yerel.yaz("sablon", sablon); talepCiz(); });
+const sablonDoldur = () => { for (const k of ["giris", "bitis"]) $("s-" + k).value = sablon[k]; };
+$("s-sifir").addEventListener("click", () => { sablon = { ...SABLON }; yerel.sil("sablon"); sablonDoldur(); talepCiz(); });
+
 // ---------- Kendi komutun
 let duzenlenen = null;
 function formAc(k) {
@@ -377,8 +446,12 @@ $("genel").append(...GENEL.map(alan));
 $("f-k").append(...KATEGORI.map(([id, ad]) => el("option", { value: id }, ad)));
 $("kimlik-kod").append(kutu({ id: "cred", sabit: true, w: "ben", t: "Admin kimliği", c: KOMUTLAR.find(k => k.id === "cred").c }));
 if (matchMedia("(max-width:640px)").matches) $("alanlar").open = false;
+$("isler").append(...ISLER.map(i => el("option", { value: i[1] })));
+sablonDoldur();
+talepCiz();
 kipCiz();
 rota();
+if (talep.adim.length && Date.now() - talep.zaman > 8 * 3600e3) bildir("Talep notunda önceden kalan adımlar var.", "Temizle", talepYeni);
 // Hesaba yalnızca giriş yapılmışsa sorulur: ziyaretçinin tarayıcısı /hesap/* adresine hiç istek yollamaz.
 const donus = new URLSearchParams(location.search).has("giris");
 if (donus) history.replaceState(null, "", location.pathname + location.hash);
