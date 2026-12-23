@@ -13,7 +13,7 @@ button,select,input,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:3px solid light-dark(#0f5fb8,#7db8f7);outline-offset:2px}
 
-.ust{position:sticky;top:0;z-index:5;background:var(--ps);color:#fff;display:grid;grid-template-columns:248px minmax(0,1fr) 190px;gap:20px;align-items:center;padding:14px 24px}
+.ust{position:sticky;top:0;z-index:5;background:var(--ps);color:#fff;display:grid;grid-template-columns:248px minmax(0,1fr) auto;gap:20px;align-items:center;padding:14px 24px}
 .ust h1{font-size:21px;font-weight:600;line-height:1.1}
 .ara{position:relative}
 .ara input{width:100%;height:52px;border:0;border-radius:6px;background:#fff;color:#14202e;padding:0 52px 0 18px;font-size:19px}
@@ -21,7 +21,13 @@ button{cursor:pointer}
 .ara input:focus-visible{outline-color:#f9f1a5}
 .ara kbd{position:absolute;right:14px;top:13px;width:26px;height:26px;border:1px solid #b9c4d0;border-radius:4px;color:#51606f;font:14px/24px var(--kod);text-align:center;pointer-events:none}
 .ara input:not(:placeholder-shown)+kbd{display:none}
-#esit{font-size:14px;color:#c4d3e6;text-align:right}
+.sag{display:flex;align-items:center;justify-content:flex-end;gap:14px}
+.dil{display:flex;flex:none;border:1px solid rgb(255 255 255/.4);border-radius:6px;overflow:hidden}
+.dil button{min-height:34px;padding:0 11px;border:0;border-radius:0;background:none;color:#fff;font-size:14px}
+.dil button:hover{background:rgb(255 255 255/.16)}
+.dil button[aria-pressed=true]{background:#fff;color:#012456;font-weight:600}
+.dil button:focus-visible{outline-color:#f9f1a5;outline-offset:-3px}
+#esit{max-width:180px;font-size:14px;color:#c4d3e6;text-align:right}
 #esit a,#esit button{display:inline-block;min-height:32px;padding:4px 2px;margin-left:6px;border:0;background:none;color:#fff;text-decoration:underline;text-underline-offset:3px;font-size:14px;line-height:24px}
 
 .hedef{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:end;padding:14px 24px;background:var(--yuz);border-bottom:1px solid var(--cizgi)}
@@ -173,6 +179,8 @@ dialog textarea{height:auto;padding:10px 12px;font:15px/1.5 var(--kod);resize:ve
 }
 @media(max-width:640px){
   #alanlar summary{display:block}
+  .ust h1{font-size:18px}
+  .sag{gap:8px}
   .kip{width:100%}.kip label{flex:1}.kip span{padding:0 8px;text-align:center}
   .ara kbd{display:none}
   #cagri-liste{flex-wrap:nowrap;overflow-x:auto;margin-inline:-16px;padding:3px 16px 8px;scrollbar-width:none}#cagri-liste a{flex:none}

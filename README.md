@@ -1,33 +1,48 @@
-# IT komut kütüphanesi
+# IT command library
 
-https://it.turabidenizturgut.xyz: service desk için aranabilir CMD / PowerShell komutları. Herkese açık; sahibin favorileri ve eklediği komutlar girişle gelir.
+[Türkçe](README.tr.md)
 
-| Dosya | İş |
+A searchable library of 280 CMD and PowerShell commands for service desk work, in English and Turkish.
+
+**Live: https://it.turabidenizturgut.xyz/?lang=en**
+
+![Command library with the ticket note on the right](docs/command-library.png)
+
+## What it does
+
+- **Search by problem, not by syntax.** "print queue", "blue screen" or `0x800f081f` finds the right command. There are also ordered playbooks for common tickets.
+- **Fills in the command.** Type the PC, user and domain once and every command uses them.
+- **Runs anywhere.** One switch turns a local command into `Invoke-Command` for one remote PC or for a list of PCs.
+- **Writes the ticket note.** Copied commands become steps, you pick the result, and the closing message is built from them. It never states a result you did not pick.
+- **Keeps data local.** PC names, user names and ticket notes stay in the browser.
+
+## How it is built
+
+Vanilla JavaScript modules without a build step or runtime dependencies, on a Cloudflare Worker with static assets.
+
+| File | Purpose |
 |---|---|
-| `site/komutlar.js` | Bütün komutlar, kategoriler ve "sık gelen çağrılar". Komut eklemek için burası (alanlar dosyanın başında). |
-| `site/cekirdek.js` | Yer tutucuları doldurma, Invoke-Command ile sarmalama, arama. |
-| `site/mesaj.js` | Talep notu: hangi komut hangi iş, işin sonuç düğmeleri ve kapanış mesajının cümleleri. Yeni komut ya bir işe bağlanır ya da `tests/mesaj.test.mjs` içindeki `MESAJSIZ` listesine yazılır. |
-| `site/app.js`, `style.css` | Arayüz. |
-| `site/_headers` | Açık dosyaların güvenlik başlıkları (CSP, noindex). |
-| `worker.js` | Yalnızca `/hesap/*`: Access token'ını ikinci kez doğrular, `/hesap/durum`'u verir. |
-| `schema.sql` | D1 tablosu: favoriler ve sayfadan eklenen komutlar (tek satır JSON). |
+| `site/komutlar.js` | The commands, categories and playbooks (Turkish is the source language) |
+| `site/en.js`, `site/dil.js` | English texts and the language switch |
+| `site/mesaj.js` | Ticket note: tasks, results and sentence building |
+| `site/cekirdek.js` | Placeholders, remote wrapping and search |
+| `site/app.js`, `site/style.css` | Interface |
+| `worker.js` | The locked part, `/hesap/*`: the owner's favorites and own commands, stored in D1 |
 
-## Komutlar
+### Security
 
-    npm run yayinla                 # test + yükleme + kilit denetimi
-    node yayinla.mjs denetle        # yalnızca kilit denetimi
-    node tests/yerel.mjs            # http://localhost:8788, Access taklidi ve boş veritabanı
-    node tests/dok.mjs dok.json; powershell -File tests/powershell.ps1 dok.json   # PowerShell sözdizimi ve parametreler
+- The pages are public. Only `/hesap/*` needs a sign-in, because whoever can write there could change a command that is later pasted into an admin window.
+- Cloudflare Access protects that path, and the Worker verifies the signed Access token again (signature, expiry, audience, issuer, e-mail). With a missing setting it answers 403.
+- Strict Content Security Policy, no inline scripts, and all text is added with `textContent`.
+- Settings are Worker secrets and are not in this repository.
 
-## Kilit
+## Commands
 
-Kilitli olan yalnızca `/hesap/*`. Açık bırakma: oraya yazabilen biri, sahibin admin olarak yapıştıracağı komutu değiştirebilir.
+    npm install
+    npm test                        # data, translations, search, ticket note and Worker
+    node tests/yerel.mjs            # http://localhost:8788 with a simulated sign-in and an empty database
+    npm run yayinla                 # test, deploy, then check that /hesap is still locked
 
-1. Cloudflare Access uygulaması "IT komutlar", yol `hesap`: yalnızca sahibin e-postası, tek kullanımlık kod.
-2. Worker, Access'in imzalı token'ını yeniden doğrular (imza, süre, uygulama, takım, e-posta). Eksik ayarda bile 403 verir.
-   Ayarlar Worker secret'ıdır: `TEAM_DOMAIN`, `POLICY_AUD`, `ALLOWED_EMAIL`.
+`tests/powershell.ps1` checks the syntax and parameter names of every command in Windows PowerShell 5.1 and PowerShell 7 without running them.
 
-Üstteki alanlara yazılan PC, kullanıcı ve domain adları ile talep notu hiçbir yere gönderilmez, yalnızca tarayıcının localStorage'ında durur.
-`komutlar.js` ve `mesaj.js`'e gerçek sunucu, domain ya da kişi adı yazma: o dosyalar herkese açık.
-
-workers.dev ve önizleme adresleri kapalı. wrangler girişi bu PC'deki diğer projelerle ortak: `wrangler logout` yapma.
+Commands that change something are marked. Read a command before you run it, and try it on one PC first.

@@ -133,22 +133,29 @@ export const SABLON = {
   bitis: "İyi çalışmalar dilerim.\n\nAçmış olduğunuz talebe istinaden vermiş olduğumuz desteği mail üzerinden gelen yıldızlı puanlama ile değerlendirirseniz sevinirim.",
 };
 
-export const IS = new Map(ISLER.map(([id, ad, notr, sonuc]) => [id, { ad, notr, sonuc }]));
+// kontrol: sonucu seçilmeden bulgusu bilinmeyen iş (duzel() ile kurulan "yapılmış" işler değil)
+export const IS = new Map(ISLER.map(([id, ad, notr, sonuc]) => [id, { ad, notr, sonuc, kontrol: sonuc.length > 0 && sonuc[0][0] !== "Düzeldi" }]));
 const KOMUTTAN = new Map();
 for (const [id, , , , komut] of ISLER) for (const k of komut) KOMUTTAN.set(k, [...(KOMUTTAN.get(k) || []), id]);
 export const komuttanIs = id => KOMUTTAN.get(id) || [];
 
 const MIS = /m([ıiuü])ş$/;
-const bitir = c => c.replace(MIS, (m, u) => m + { ı: "tır", i: "tir", u: "tur", ü: "tür" }[u]);
-const buyut = c => c.charAt(0).toLocaleUpperCase("tr") + c.slice(1);
+// Cümle kuralları; İngilizcede en.js değiştirir.
+export const KURAL = {
+  dil: "tr", ve: " ve ",
+  bitir: c => c.replace(MIS, (m, u) => m + { ı: "tır", i: "tir", u: "tur", ü: "tür" }[u]),
+  kendi: ad => `${ad} işlemi uygulanmış`,   // kendi eklediğin komut
+  parcali: m => MIS.test(m),                // elle yazılan cümle öbürleriyle birleşebilir mi
+};
+const buyut = c => c.charAt(0).toLocaleUpperCase(KURAL.dil) + c.slice(1);
 
 // Bir adım: { is, s } (s: seçilen sonucun sırası, yoksa null), { is, ad } (kendi komutun) ya da { metin } (elle yazılan cümle).
 function parcalar(a) {
-  if (a.metin) { const m = a.metin.trim().replace(/\.+$/, ""); return MIS.test(m) ? { p: m.split(", ") } : { tek: m }; }
+  if (a.metin) { const m = a.metin.trim().replace(/\.+$/, ""); return KURAL.parcali(m) ? { p: m.split(", ") } : { tek: m }; }
   const i = IS.get(a.is);
-  if (!i) return a.ad ? { p: [`${a.ad} işlemi uygulanmış`] } : null;
+  if (!i) return a.ad ? { p: [KURAL.kendi(a.ad)] } : null;
   const secilen = i.sonuc[a.s]?.[1];
-  return { p: (secilen || i.notr).split(", "), acik: !secilen && i.sonuc.length > 0 && i.sonuc[0][0] !== "Düzeldi" };
+  return { p: (secilen || i.notr).split(", "), acik: !secilen && i.kontrol };
 }
 
 export function aciklama(adimlar) {
@@ -157,8 +164,8 @@ export function aciklama(adimlar) {
   const kapat = () => {
     acik = false;
     if (!biriken.length) return;
-    const son = bitir(biriken.at(-1)), bas = biriken.slice(0, -1);
-    cumle.push(buyut(bas.length ? bas.join(", ") + " ve " + son : son) + ".");
+    const son = KURAL.bitir(biriken.at(-1)), bas = biriken.slice(0, -1);
+    cumle.push(buyut(bas.length ? bas.join(", ") + KURAL.ve + son : son) + ".");
     biriken = [];
   };
   for (let i = 0; i < ogeler.length; i++) {

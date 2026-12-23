@@ -1,5 +1,6 @@
 import { KOMUTLAR, KATEGORI, CAGRI, DEGISKEN, GENEL } from "./komutlar.js";
-import { ISLER, IS, HIZLI, SABLON, komuttanIs, mesaj } from "./mesaj.js";
+import { IS, HIZLI, SABLON, komuttanIs, mesaj } from "./mesaj.js";
+import { dil, dilSec, T } from "./dil.js";
 import { yerler, hazirla, sade, dizinle, puan, bicimler } from "./cekirdek.js";
 
 const $ = id => document.getElementById(id);
@@ -57,14 +58,14 @@ async function api(yontem, govde) {
 
 const GIRIS = "/hesap/giris";
 function esitYaz(metin, ...ek) { $("esit").replaceChildren(metin, ...ek); }
-const esitTamam = () => esitYaz("Eşitlendi ", el("button", { type: "button", onclick: () => cikis() }, "Çıkış"));
+const esitTamam = () => esitYaz(T("Eşitlendi") + " ", el("button", { type: "button", onclick: () => cikis() }, T("Çıkış")));
 function esitHata(e) {
-  if (!hesap) return esitYaz("", el("a", { href: GIRIS }, "Sahip girişi"));
-  if (e.message === "oturum") esitYaz("Oturum doldu ", el("a", { href: GIRIS }, "Yeniden gir"));
-  else esitYaz("Eşitlenemedi, bu cihazda duruyor");
+  if (!hesap) return esitYaz("", el("a", { href: GIRIS }, T("Sahip girişi")));
+  if (e.message === "oturum") esitYaz(T("Oturum doldu") + " ", el("a", { href: GIRIS }, T("Yeniden gir")));
+  else esitYaz(T("Eşitlenemedi, bu cihazda duruyor"));
 }
 function cikis(emin) {
-  if (bekleyen && !emin) return bildir("Son değişikliğin henüz eşitlenmedi. Çıkarsan kaybolur.", "Yine de çık", () => cikis(true));
+  if (bekleyen && !emin) return bildir(T("Son değişikliğin henüz eşitlenmedi. Çıkarsan kaybolur."), T("Yine de çık"), () => cikis(true));
   for (const k of ["hesap", "hesap.durum", "bekleyen"]) yerel.sil(k);
   talepYaz(talep.adim.filter(a => !a.ad));   // eklediğin komutların adı da hesabındır
   location.href = "/cdn-cgi/access/logout";
@@ -81,7 +82,7 @@ async function yukle() {
       hesap = true; yerel.yaz("hesap", true);
       const yeniFav = misafir.fav.filter(x => !(y.veri.fav || []).includes(x)), yeniOwn = misafir.own.filter(m => !(y.veri.own || []).some(o => o.id === m.id));
       const n = yeniFav.length + yeniOwn.length;
-      if (n) bildir(`Girişten önce bu tarayıcıda ${n} kayıt vardı.`, "Hesabıma ekle", () => degistir(d => {
+      if (n) bildir(T("Girişten önce bu tarayıcıda {0} kayıt vardı.", n), T("Hesabıma ekle"), () => degistir(d => {
         d.fav = [...new Set([...d.fav, ...yeniFav])];
         d.own = [...yeniOwn, ...d.own.filter(o => !yeniOwn.some(m => m.id === o.id))];
       }));
@@ -113,7 +114,7 @@ function degistir(uygula) {
   ciz();
   sira = sira.then(async () => {
     if (rev === null) return yukle();
-    esitYaz("Kaydediliyor…");
+    esitYaz(T("Kaydediliyor…"));
     try {
       let y = await api("PUT", { rev, veri: durum });
       for (let i = 0; y.catisma && i < 4; i++) {
@@ -140,17 +141,17 @@ function secilenler() {
   const kabuk = $("kabuk").value;
   let liste, baslik;
   if (kelimeler.length) {
-    baslik = "Sonuçlar";
+    baslik = T("Sonuçlar");
     liste = tumu().map((k, i) => [k, puan(dizin.get(k.id) || dizinle(k, KAT[k.k]), kelimeler), i])
       .filter(x => x[1]).sort((a, b) => b[1] - a[1] || a[2] - b[2]).map(x => x[0]);
-  } else if (gorunum === "favoriler") { baslik = "Favoriler"; liste = durum.fav.map(bul).filter(Boolean); }
-  else if (gorunum === "son") { baslik = "Son kopyalananlar"; liste = son.map(bul).filter(Boolean); }
-  else if (gorunum === "benim") { baslik = "Eklediklerim"; liste = durum.own; }
+  } else if (gorunum === "favoriler") { baslik = T("Favoriler"); liste = durum.fav.map(bul).filter(Boolean); }
+  else if (gorunum === "son") { baslik = T("Son kopyalananlar"); liste = son.map(bul).filter(Boolean); }
+  else if (gorunum === "benim") { baslik = T("Eklediklerim"); liste = durum.own; }
   else if (gorunum.startsWith("cagri-")) {
     const c = CAGRI.find(c => "cagri-" + c[0] === gorunum);
     baslik = c[1]; liste = c[2].map(bul).filter(Boolean);
   } else if (KAT[gorunum]) { baslik = KAT[gorunum]; liste = tumu().filter(k => k.k === gorunum); }
-  else { baslik = "Bütün komutlar"; liste = tumu(); }
+  else { baslik = T("Bütün komutlar"); liste = tumu(); }
   if (kabuk) liste = liste.filter(k => (k.s || "ps") === kabuk);
   return { baslik, liste, kelimeler };
 }
@@ -183,13 +184,13 @@ async function kopyala(metin, dugme, kaynak) {
   const ad = dugme.dataset.ad ??= dugme.textContent;
   try {
     await navigator.clipboard.writeText(metin);
-    dugme.textContent = "Kopyalandı"; dugme.classList.add("tamam");
+    dugme.textContent = T("Kopyalandı"); dugme.classList.add("tamam");
     setTimeout(() => { dugme.textContent = ad; dugme.classList.remove("tamam"); }, 1400);
     return true;
   } catch {
     const a = getSelection(); a.removeAllRanges();
     const r = document.createRange(); r.selectNodeContents(kaynak); a.addRange(r);
-    bildir("Tarayıcı panoya izin vermedi. Metin seçildi, Ctrl+C ile kopyala.");
+    bildir(T("Tarayıcı panoya izin vermedi. Metin seçildi, Ctrl+C ile kopyala."));
     return false;
   }
 }
@@ -203,7 +204,7 @@ function kullanildi(k) {
 
 function kutu(k) {
   const kod = el("code"), ad = el("span", { class: "ad" });
-  const dugme = el("button", { type: "button" }, "Kopyala");
+  const dugme = el("button", { type: "button" }, T("Kopyala"));
   const kap = el("div", { class: "kutu" }, el("pre", {}, ad, kod), dugme);
   let metin = "";
   kap.yenile = () => {
@@ -211,7 +212,7 @@ function kutu(k) {
     metin = temiz(h.metin);
     kap.className = "kutu " + h.kabuk;
     ad.textContent = KABUK[h.kabuk];
-    dugme.setAttribute("aria-label", "Kopyala: " + k.t);
+    dugme.setAttribute("aria-label", T("Kopyala: {0}", k.t));
     renklendir(kod, h.metin, h.kabuk);
   };
   dugme.addEventListener("click", () => { kopyala(metin, dugme, kod); if (!k.sabit) kullanildi(k); });
@@ -244,22 +245,22 @@ function kart(k, sirano, kelimeler) {
   return el("article", { "data-id": k.id },
     el("header", {},
       el("h3", {}, sirano ? el("span", {}, sirano + ". ") : null, ...vurgula(k.t, kelimeler)),
-      benim && el("button", { type: "button", onclick: () => formAc(k) }, "Düzenle"),
-      el("button", { type: "button", "aria-pressed": String(fav), "aria-label": "Favori: " + k.t, onclick: () => degistir(d => {
+      benim && el("button", { type: "button", onclick: () => formAc(k) }, T("Düzenle")),
+      el("button", { type: "button", "aria-pressed": String(fav), "aria-label": T("Favori: {0}", k.t), onclick: () => degistir(d => {
         d.fav = d.fav.includes(k.id) ? d.fav.filter(x => x !== k.id) : [...d.fav, k.id];
-      }) }, fav ? "★ Favori" : "☆ Favori")),
+      }) }, (fav ? "★ " : "☆ ") + T("Favori"))),
     k.k !== "kisayol" && el("ul", { class: "etiket" },
-      uzakta && nerede === "kul" && k.s !== "run" ? el("li", { class: "hayir" }, "Uzaktan çalışmaz, PC başında çalıştır") : null,
-      nerede === "ben" && el("li", {}, "Kendi sunucundan"),
-      nerede === "kul" && !uzakta && el("li", {}, "PC başında"),
-      k.a && el("li", {}, "Yönetici"),
-      k.y === 1 && el("li", { class: "y1" }, "Değişiklik yapar"),
-      k.y === 2 && el("li", { class: "y2" }, "Dikkat"),
-      k.b && el("li", { class: "y1" }, "Yeniden başlatma ister")),
+      uzakta && nerede === "kul" && k.s !== "run" ? el("li", { class: "hayir" }, T("Uzaktan çalışmaz, PC başında çalıştır")) : null,
+      nerede === "ben" && el("li", {}, T("Kendi sunucundan")),
+      nerede === "kul" && !uzakta && el("li", {}, T("PC başında")),
+      k.a && el("li", {}, T("Yönetici")),
+      k.y === 1 && el("li", { class: "y1" }, T("Değişiklik yapar")),
+      k.y === 2 && el("li", { class: "y2" }, T("Dikkat")),
+      k.b && el("li", { class: "y1" }, T("Yeniden başlatma ister"))),
     k.d && el("p", { class: "acik" }, ...vurgula(k.d, kelimeler)),
     kutu(k),
     yer.length > 0 && el("div", { class: "yer" }, yer.map(alan)),
-    k.n && el("p", { class: "not" }, el("b", {}, k.y === 2 ? "Dikkat: " : "Not: "), ...vurgula(k.n, kelimeler)));
+    k.n && el("p", { class: "not" }, el("b", {}, T(k.y === 2 ? "Dikkat:" : "Not:") + " "), ...vurgula(k.n, kelimeler)));
 }
 
 function alan(ad) {
@@ -279,8 +280,8 @@ function menuCiz() {
   const say = kat => tumu().filter(k => k.k === kat).length;
   const bag = (id, ad, n) => el("a", { href: "#" + id, "aria-current": gorunum === id && !$("ara").value ? "page" : null }, ad, el("span", {}, String(n)));
   $("menu").replaceChildren(
-    bag("tum", "Bütün komutlar", tumu().length), bag("favoriler", "Favoriler", durum.fav.filter(bul).length),
-    bag("son", "Son kopyalananlar", son.filter(bul).length), bag("benim", "Eklediklerim", durum.own.length),
+    bag("tum", T("Bütün komutlar"), tumu().length), bag("favoriler", T("Favoriler"), durum.fav.filter(bul).length),
+    bag("son", T("Son kopyalananlar"), son.filter(bul).length), bag("benim", T("Eklediklerim"), durum.own.length),
     el("hr"), ...KATEGORI.map(([id, ad]) => bag(id, ad, say(id))));
 }
 
@@ -294,14 +295,14 @@ function ciz() {
   const { baslik, liste, kelimeler } = secilenler();
   gosterilen = liste;
   const adimli = gorunum.startsWith("cagri-") && !kelimeler.length;
-  $("baslik").replaceChildren(baslik, el("small", {}, adimli ? liste.length + " adım, sırayla" : liste.length + " komut"));
+  $("baslik").replaceChildren(baslik, el("small", {}, T(adimli ? "{0} adım, sırayla" : "{0} komut", liste.length)));
   $("cagrilar").hidden = kelimeler.length > 0 || !(gorunum === "tum" || adimli);
   $("cagri-liste").replaceChildren(...CAGRI.map(c => el("a", { href: "#cagri-" + c[0], "aria-current": gorunum === "cagri-" + c[0] ? "page" : null }, c[1])));
   $("liste").className = liste.length && liste.every(k => k.k === "kisayol") ? "kisa" : "";
   $("liste").replaceChildren(...liste.map((k, i) => kart(k, adimli ? i + 1 : 0, kelimeler)));
   if (!liste.length)
-    $("liste").append(el("div", { class: "bos" }, el("p", {}, kelimeler.length ? "Bu aramayla eşleşen komut yok. Daha az kelimeyle dene ya da kendi komutunu ekle." : (gorunum === "favoriler" && hesap ? "Henüz favori yok. Bir komutun sağ üstündeki yıldıza basınca burada toplanır ve giriş yaptığın her cihazda görünür." : BOS[gorunum]) || "Bu kabukta komut yok."),
-      kelimeler.length || gorunum === "benim" ? el("button", { type: "button", onclick: () => formAc() }, "Komut ekle") : null));
+    $("liste").append(el("div", { class: "bos" }, el("p", {}, T(kelimeler.length ? "Bu aramayla eşleşen komut yok. Daha az kelimeyle dene ya da kendi komutunu ekle." : (gorunum === "favoriler" && hesap ? "Henüz favori yok. Bir komutun sağ üstündeki yıldıza basınca burada toplanır ve giriş yaptığın her cihazda görünür." : BOS[gorunum]) || "Bu kabukta komut yok.")),
+      kelimeler.length || gorunum === "benim" ? el("button", { type: "button", onclick: () => formAc() }, T("Komut ekle")) : null));
   secili = -1;
   if (kelimeler.length && liste.length) sec(0, false);
   menuCiz();
@@ -330,7 +331,8 @@ function bildir(metin, dugme, is) {
 
 // ---------- Talep notu: kopyalanan komutlardan kapanış mesajı. Yalnızca bu tarayıcıda durur.
 let talep = yerel.oku("talep", { adim: [], zaman: 0 });
-let sablon = { ...SABLON, ...yerel.oku("sablon", {}) };
+const SAKLA = dil === "tr" ? "sablon" : "sablon." + dil;   // her dilin selamı ayrı
+let sablon = { ...SABLON, ...yerel.oku(SAKLA, {}) };
 const dar = matchMedia("(max-width:1199px)");
 
 function talepYaz(adim) {
@@ -347,7 +349,7 @@ function adimEkle(...yeni) {
 function talepYeni() {
   const eski = talep.adim;
   talepYaz([]);
-  bildir("Talep notu temizlendi.", "Geri al", () => talepYaz([...eski, ...talep.adim]));
+  bildir(T("Talep notu temizlendi."), T("Geri al"), () => talepYaz([...eski, ...talep.adim]));
 }
 function talepCiz() {
   const odak = document.activeElement?.dataset?.odak, { adim } = talep;
@@ -355,17 +357,17 @@ function talepCiz() {
   $("adimlar").replaceChildren(...adim.map((a, n) => {
     const ad = a.metin || a.ad || IS.get(a.is)?.ad || a.is, sonuc = IS.get(a.is)?.sonuc || [], kim = a.is || a.metin;
     return el("li", {},
-      el("div", {}, el("span", {}, ad), dugme("Çıkar", kim + "/sil", { "aria-label": "Çıkar: " + ad, onclick: () => talepYaz(talep.adim.filter((_, i) => i !== n)) })),
-      sonuc.length > 0 && el("div", { class: "sonuc", role: "group", "aria-label": ad + " sonucu" }, sonuc.map(([s], i) =>
+      el("div", {}, el("span", {}, ad), dugme(T("Çıkar"), kim + "/sil", { "aria-label": T("Çıkar: {0}", ad), onclick: () => talepYaz(talep.adim.filter((_, i) => i !== n)) })),
+      sonuc.length > 0 && el("div", { class: "sonuc", role: "group", "aria-label": T("{0} sonucu", ad) }, sonuc.map(([s], i) =>
         dugme(s, kim + "/" + i, { "aria-pressed": String(a.s === i), onclick: () => talepYaz(talep.adim.map((x, j) => j === n ? { ...x, s: x.s === i ? null : i } : x)) }))));
   }));
   $("hizli").replaceChildren(...HIZLI.filter(id => !adim.some(a => a.is === id)).map(id => dugme("+ " + IS.get(id).ad, "+" + id, { onclick: () => adimEkle({ is: id, s: null }) })));
   const eksik = adim.filter(a => IS.get(a.is)?.sonuc.length && a.s == null).length;
   $("talep-bos").hidden = adim.length > 0;
   $("talep-yeni").hidden = $("mesaj-bol").hidden = !adim.length;
-  $("talep-eksik").textContent = eksik ? `${eksik} adımın sonucunu seçmedin. Mesajda yalnızca yapıldığı yazıyor.` : "";
+  $("talep-eksik").textContent = eksik ? T("{0} adımın sonucunu seçmedin. Mesajda yalnızca yapıldığı yazıyor.", eksik) : "";
   $("mesaj").textContent = adim.length ? mesaj(adim, sablon) : "";
-  $("talep-ac").textContent = adim.length ? `Talep notu (${adim.length})` : "Talep notu";
+  $("talep-ac").textContent = adim.length ? T("Talep notu ({0})", adim.length) : T("Talep notu");
   if (odak) (document.querySelector(`[data-odak="${CSS.escape(odak)}"]`) || $("adim-ad")).focus({ preventScroll: true });
 }
 function talepAc(ac) {
@@ -379,22 +381,22 @@ $("talep").addEventListener("keydown", e => { if (e.key === "Escape" && dar.matc
 $("talep-yeni").addEventListener("click", talepYeni);
 $("adim-ekle").addEventListener("submit", e => {
   e.preventDefault();
-  const metin = $("adim-ad").value.trim(), hazir = ISLER.find(i => sade(i[1]) === sade(metin));
+  const metin = $("adim-ad").value.trim(), hazir = [...IS].find(([, i]) => sade(i.ad) === sade(metin));
   if (metin) adimEkle(hazir ? { is: hazir[0], s: null } : { metin });
   $("adim-ad").value = "";
 });
 $("mesaj-kopyala").addEventListener("click", async e => {
-  if (await kopyala($("mesaj").textContent, e.target, $("mesaj"))) bildir("Mesaj kopyalandı.", "Yeni talep", talepYeni);
+  if (await kopyala($("mesaj").textContent, e.target, $("mesaj"))) bildir(T("Mesaj kopyalandı."), T("Yeni talep"), talepYeni);
 });
-for (const k of ["giris", "bitis"]) $("s-" + k).addEventListener("input", e => { sablon = { ...sablon, [k]: e.target.value }; yerel.yaz("sablon", sablon); talepCiz(); });
+for (const k of ["giris", "bitis"]) $("s-" + k).addEventListener("input", e => { sablon = { ...sablon, [k]: e.target.value }; yerel.yaz(SAKLA, sablon); talepCiz(); });
 const sablonDoldur = () => { for (const k of ["giris", "bitis"]) $("s-" + k).value = sablon[k]; };
-$("s-sifir").addEventListener("click", () => { sablon = { ...SABLON }; yerel.sil("sablon"); sablonDoldur(); talepCiz(); });
+$("s-sifir").addEventListener("click", () => { sablon = { ...SABLON }; yerel.sil(SAKLA); sablonDoldur(); talepCiz(); });
 
 // ---------- Kendi komutun
 let duzenlenen = null;
 function formAc(k) {
   duzenlenen = k?.id || null;
-  $("form-bas").textContent = k ? "Komutu düzenle" : "Komut ekle";
+  $("form-bas").textContent = T(k ? "Komutu düzenle" : "Komut ekle");
   $("f-t").value = k?.t || $("ara").value; $("f-s").value = k?.s || "ps"; $("f-k").value = k?.k || (KAT[gorunum] ? gorunum : "onarim");
   $("f-w").value = k?.w || "pc"; $("f-c").value = k?.c || ""; $("f-d").value = k?.d || ""; $("f-n").value = k?.n || "";
   $("f-sil").hidden = !k;
@@ -404,16 +406,20 @@ $("form-ic").addEventListener("submit", () => {
   const id = duzenlenen || "own-" + crypto.randomUUID().slice(0, 13);
   const yeni = { id, t: $("f-t").value.trim(), s: $("f-s").value, k: $("f-k").value, w: $("f-w").value, c: $("f-c").value.replace(/\r\n/g, "\n").trim(), d: $("f-d").value.trim(), n: $("f-n").value.trim() };
   degistir(d => { d.own = d.own.some(k => k.id === id) ? d.own.map(k => k.id === id ? yeni : k) : [yeni, ...d.own]; });
-  bildir("Kaydedildi: " + yeni.t);
+  bildir(T("Kaydedildi: {0}", yeni.t));
 });
 $("f-vaz").addEventListener("click", () => $("form").close());
 $("f-sil").addEventListener("click", () => {
   const eski = bul(duzenlenen), favdi = durum.fav.includes(eski.id);
   $("form").close();
   degistir(d => { d.own = d.own.filter(k => k.id !== eski.id); d.fav = d.fav.filter(x => x !== eski.id); });
-  bildir("Silindi: " + eski.t, "Geri al", () => degistir(d => { d.own = [eski, ...d.own.filter(k => k.id !== eski.id)]; if (favdi) d.fav = [...d.fav, eski.id]; }));
+  bildir(T("Silindi: {0}", eski.t), T("Geri al"), () => degistir(d => { d.own = [eski, ...d.own.filter(k => k.id !== eski.id)]; if (favdi) d.fav = [...d.fav, eski.id]; }));
 });
 $("ekle").addEventListener("click", () => formAc());
+for (const d of document.querySelectorAll("[data-dil]")) {
+  d.setAttribute("aria-pressed", String(d.dataset.dil === dil));
+  d.addEventListener("click", () => dilSec(d.dataset.dil));
+}
 
 // ---------- Olaylar
 $("ara").addEventListener("input", () => { ciz(); scrollTo(0, 0); });
@@ -444,14 +450,14 @@ $("menu").addEventListener("click", e => { if (e.target.closest("a") && $("ara")
 
 $("genel").append(...GENEL.map(alan));
 $("f-k").append(...KATEGORI.map(([id, ad]) => el("option", { value: id }, ad)));
-$("kimlik-kod").append(kutu({ id: "cred", sabit: true, w: "ben", t: "Admin kimliği", c: KOMUTLAR.find(k => k.id === "cred").c }));
+$("kimlik-kod").append(kutu({ id: "cred", sabit: true, w: "ben", t: T("Admin kimliği"), c: KOMUTLAR.find(k => k.id === "cred").c }));
 if (matchMedia("(max-width:640px)").matches) $("alanlar").open = false;
-$("isler").append(...ISLER.map(i => el("option", { value: i[1] })));
+$("isler").append(...[...IS.values()].map(i => el("option", { value: i.ad })));
 sablonDoldur();
 talepCiz();
 kipCiz();
 rota();
-if (talep.adim.length && Date.now() - talep.zaman > 8 * 3600e3) bildir("Talep notunda önceden kalan adımlar var.", "Temizle", talepYeni);
+if (talep.adim.length && Date.now() - talep.zaman > 8 * 3600e3) bildir(T("Talep notunda önceden kalan adımlar var."), T("Temizle"), talepYeni);
 // Hesaba yalnızca giriş yapılmışsa sorulur: ziyaretçinin tarayıcısı /hesap/* adresine hiç istek yollamaz.
 const donus = new URLSearchParams(location.search).has("giris");
 if (donus) history.replaceState(null, "", location.pathname + location.hash);
