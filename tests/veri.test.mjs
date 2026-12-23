@@ -24,3 +24,12 @@ test("arama beklenen komutu üste getirir", () => {
   for (const [q, r] of Object.entries(bekle)) assert.match(ara(q)[0] || "(yok)", r, q);
   assert.deepEqual(ara("qqqzzz"), []);
 });
+
+test("herkese açık dosyalarda e-posta, gerçek IP ya da domain yok", async () => {
+  const { readFileSync, readdirSync } = await import("node:fs");
+  const kok = new URL("../site/", import.meta.url);
+  for (const ad of readdirSync(kok)) {
+    const m = readFileSync(new URL(ad, kok), "utf8");
+    assert.doesNotMatch(m, /[\w.]+@[\w-]+\.\w{2,}|192\.168\.\d+\.\d+|turabi/i, ad);
+  }
+});

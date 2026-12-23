@@ -1,7 +1,9 @@
-// Komut kütüphanesinin sunucusu: site/ dosyalarını ve /api/durum'u (favoriler, eklenen komutlar) yalnızca sahibine verir.
+// Komut kütüphanesinin hesap bölümü. site/ dosyaları herkese açıktır ve Worker'a uğramadan verilir (wrangler.toml, site/_headers).
+// Bu Worker yalnızca /hesap/* için çalışır: sahibin favorileri ve eklediği komutlar. Okuma da yazma da kilitlidir, çünkü oraya
+// yazabilen biri sahibin admin olarak yapıştıracağı komutu değiştirebilir.
 //
 // Önde Cloudflare Access durur ve izinli e-postaya tek kullanımlık kod yollar. Bu Worker, Access'in her istekte verdiği token'ı
-// (Cf-Access-Jwt-Assertion) bir kez daha doğrular: Access uygulaması silinse ya da gevşetilse bile site kapalı kalır.
+// (Cf-Access-Jwt-Assertion) bir kez daha doğrular: Access uygulaması silinse ya da gevşetilse bile bu bölüm kapalı kalır.
 // Kapalı arızalanır: eksik ayar, doğrulanamayan ya da süresi geçmiş token, yanlış uygulama, yanlış e-posta hep 403.
 // Ayarlar Worker secret'ıdır: TEAM_DOMAIN (<takım>.cloudflareaccess.com), POLICY_AUD, ALLOWED_EMAIL.
 
@@ -11,14 +13,13 @@ let sertifika = { keys: null, at: 0 };
 
 export default {
   async fetch(request, env) {
-    if (!(await izinli(request, env))) return cevap("Forbidden", 403, "text/plain");
     const url = new URL(request.url);
-    if (url.pathname === "/api/durum") return durum(request, env, url);
-    if (url.pathname.startsWith("/api/")) return cevap("Not found", 404, "text/plain");
-    const dosya = await env.ASSETS.fetch(request);
-    const basliklar = new Headers(dosya.headers);
-    for (const [k, v] of Object.entries(kapali())) basliklar.set(k, v);
-    return new Response(dosya.body, { status: dosya.status, statusText: dosya.statusText, headers: basliklar });
+    if (!url.pathname.startsWith("/hesap/")) return cevap("Not found", 404, "text/plain");
+    if (!(await izinli(request, env))) return cevap("Forbidden", 403, "text/plain");
+    if (url.pathname === "/hesap/durum") return durum(request, env, url);
+    // Access girişinden dönüş: sayfaya geri yolla, sayfa hesabı kendisi yükler.
+    if (url.pathname === "/hesap/giris") return new Response(null, { status: 302, headers: { ...kapali(), Location: "/?giris=1" } });
+    return cevap("Not found", 404, "text/plain");
   },
 };
 
@@ -75,7 +76,7 @@ function kapali() {
     "X-Robots-Tag": "noindex, nofollow, noarchive",
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
-    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
     "Strict-Transport-Security": "max-age=31536000",
   };
 }

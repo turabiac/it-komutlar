@@ -21,6 +21,7 @@ function el(ad, ozellik = {}, ...cocuk) {
 
 const yerel = {
   oku(k, yoksa) { try { return JSON.parse(localStorage.getItem("komut." + k)) ?? yoksa; } catch { return yoksa; } },
+  sil(k) { try { localStorage.removeItem("komut." + k); } catch { /* yok */ } },
   yaz(k, v) { try { localStorage.setItem("komut." + k, JSON.stringify(v)); } catch { /* depolama kapalıysa yalnızca hatırlamaz */ } },
 };
 
@@ -28,13 +29,22 @@ let deger = yerel.oku("deger", {});
 let kip = yerel.oku("kip", "yerel");
 let kimlik = yerel.oku("kimlik", true);
 let son = yerel.oku("son", []);
-let durum = yerel.oku("durum", { fav: [], own: [] });
+// Girişsiz kullanımda favoriler ve eklenen komutlar "durum" altında, yalnızca bu tarayıcıda durur. Sahip girişinde "hesap.durum",
+// sunucudakinin kopyasıdır. İkisi karışmaz: ortak bir tarayıcıda başkasının eklediği komut kendiliğinden hesaba geçmez.
+if (yerel.oku("surum", 1) < 2) {   // ilk sürüm yalnızca girişle açılıyordu: oradaki kayıt hesabındır
+  const eski = yerel.oku("durum", null);
+  if (eski) { yerel.yaz("hesap.durum", eski); yerel.yaz("hesap", true); yerel.sil("durum"); }
+  yerel.yaz("surum", 2);
+}
+const BOSDURUM = { fav: [], own: [] };
+let hesap = yerel.oku("hesap", false);
+let durum = yerel.oku(hesap ? "hesap.durum" : "durum", BOSDURUM);
 let rev = null;            // sunucudaki sürüm; null: henüz okunmadı
 let gorunum = "tum", secili = -1, gosterilen = [];
 
 // ---------- Sunucuyla eşitleme (favoriler ve eklenen komutlar)
 async function api(yontem, govde) {
-  const y = await fetch("/api/durum", {
+  const y = await fetch("/hesap/durum", {
     method: yontem, redirect: "manual", cache: "no-store",
     headers: { "X-Requested-With": "XMLHttpRequest", ...(govde && { "Content-Type": "application/json" }) },
     body: govde && JSON.stringify(govde),
@@ -44,17 +54,36 @@ async function api(yontem, govde) {
   return { catisma: y.status === 409, ...(await y.json()) };
 }
 
-function esitYaz(metin) { $("esit").textContent = metin; }
+const GIRIS = "/hesap/giris";
+function esitYaz(metin, ...ek) { $("esit").replaceChildren(metin, ...ek); }
+const esitTamam = () => esitYaz("Eşitlendi ", el("button", { type: "button", onclick: () => cikis() }, "Çıkış"));
 function esitHata(e) {
-  esitYaz(e.message === "oturum" ? "Oturum doldu, sayfayı yenile" : "Eşitlenemedi, bu cihazda duruyor");
+  if (!hesap) return esitYaz("", el("a", { href: GIRIS }, "Sahip girişi"));
+  if (e.message === "oturum") esitYaz("Oturum doldu ", el("a", { href: GIRIS }, "Yeniden gir"));
+  else esitYaz("Eşitlenemedi, bu cihazda duruyor");
+}
+function cikis(emin) {
+  if (bekleyen && !emin) return bildir("Son değişikliğin henüz eşitlenmedi. Çıkarsan kaybolur.", "Yine de çık", () => cikis(true));
+  for (const k of ["hesap", "hesap.durum", "bekleyen"]) yerel.sil(k);
+  location.href = "/cdn-cgi/access/logout";
 }
 
 let bekleyen = yerel.oku("bekleyen", false), sira = Promise.resolve();
-function al(y) { rev = y.rev; durum = { fav: y.veri.fav || [], own: y.veri.own || [] }; yerel.yaz("durum", durum); }
+function al(y) { rev = y.rev; durum = { fav: y.veri.fav || [], own: y.veri.own || [] }; yerel.yaz("hesap.durum", durum); }
 
 async function yukle() {
   try {
     const y = await api("GET");
+    if (!hesap) {   // yeni giriş: bu tarayıcıdaki favoriler ancak sorularak hesaba geçer
+      const misafir = durum;
+      hesap = true; yerel.yaz("hesap", true);
+      const yeniFav = misafir.fav.filter(x => !(y.veri.fav || []).includes(x)), yeniOwn = misafir.own.filter(m => !(y.veri.own || []).some(o => o.id === m.id));
+      const n = yeniFav.length + yeniOwn.length;
+      if (n) bildir(`Girişten önce bu tarayıcıda ${n} kayıt vardı.`, "Hesabıma ekle", () => degistir(d => {
+        d.fav = [...new Set([...d.fav, ...yeniFav])];
+        d.own = [...yeniOwn, ...d.own.filter(o => !yeniOwn.some(m => m.id === o.id))];
+      }));
+    }
     if (bekleyen) {   // çevrimdışı yapılmış değişiklik: iki tarafı birleştir, hiçbir komut kaybolmasın
       const buradaki = durum;
       al(y);
@@ -67,7 +96,7 @@ async function yukle() {
       al({ rev: z.rev, veri: durum });
       bekleyen = false; yerel.yaz("bekleyen", false);
     } else al(y);
-    esitYaz("Eşitlendi");
+    esitTamam();
     ciz();
   } catch (e) { esitHata(e); }
 }
@@ -76,7 +105,8 @@ async function yukle() {
 function degistir(uygula) {
   durum = structuredClone(durum);
   uygula(durum);
-  yerel.yaz("durum", durum);
+  yerel.yaz(hesap ? "hesap.durum" : "durum", durum);
+  if (!hesap) return ciz();
   bekleyen = true; yerel.yaz("bekleyen", true);
   ciz();
   sira = sira.then(async () => {
@@ -90,9 +120,9 @@ function degistir(uygula) {
       }
       if (y.catisma) throw new Error("sunucu");
       rev = y.rev;
-      yerel.yaz("durum", durum);
+      yerel.yaz("hesap.durum", durum);
       bekleyen = false; yerel.yaz("bekleyen", false);
-      esitYaz("Eşitlendi");
+      esitTamam();
       ciz();
     } catch (e) { esitHata(e); }
   });
@@ -248,9 +278,9 @@ function menuCiz() {
 }
 
 const BOS = {
-  favoriler: "Henüz favori yok. Bir komutun sağ üstündeki yıldıza basınca burada toplanır ve diğer cihazlarında da görünür.",
+  favoriler: "Henüz favori yok. Bir komutun sağ üstündeki yıldıza basınca burada toplanır. Liste bu tarayıcıda durur.",
   son: "Kopyaladığın komutlar burada birikir. Bu liste yalnızca bu tarayıcıda durur.",
-  benim: "Kendi komutlarını buraya ekleyebilirsin. Aramada ve kategorisinde diğerleriyle birlikte çıkar.",
+  benim: "Kendi komutlarını buraya ekleyebilirsin. Aramada ve kategorisinde diğerleriyle birlikte çıkar. Yalnızca sen görürsün.",
 };
 
 function ciz() {
@@ -263,7 +293,7 @@ function ciz() {
   $("liste").className = liste.length && liste.every(k => k.k === "kisayol") ? "kisa" : "";
   $("liste").replaceChildren(...liste.map((k, i) => kart(k, adimli ? i + 1 : 0, kelimeler)));
   if (!liste.length)
-    $("liste").append(el("div", { class: "bos" }, el("p", {}, kelimeler.length ? "Bu aramayla eşleşen komut yok. Daha az kelimeyle dene ya da kendi komutunu ekle." : BOS[gorunum] || "Bu kabukta komut yok."),
+    $("liste").append(el("div", { class: "bos" }, el("p", {}, kelimeler.length ? "Bu aramayla eşleşen komut yok. Daha az kelimeyle dene ya da kendi komutunu ekle." : (gorunum === "favoriler" && hesap ? "Henüz favori yok. Bir komutun sağ üstündeki yıldıza basınca burada toplanır ve giriş yaptığın her cihazda görünür." : BOS[gorunum]) || "Bu kabukta komut yok."),
       kelimeler.length || gorunum === "benim" ? el("button", { type: "button", onclick: () => formAc() }, "Komut ekle") : null));
   secili = -1;
   if (kelimeler.length && liste.length) sec(0, false);
@@ -349,4 +379,7 @@ $("kimlik-kod").append(kutu({ id: "cred", sabit: true, w: "ben", t: "Admin kimli
 if (matchMedia("(max-width:640px)").matches) $("alanlar").open = false;
 kipCiz();
 rota();
-if (location.protocol === "https:" || location.hostname === "localhost") yukle();
+// Hesaba yalnızca giriş yapılmışsa sorulur: ziyaretçinin tarayıcısı /hesap/* adresine hiç istek yollamaz.
+const donus = new URLSearchParams(location.search).has("giris");
+if (donus) history.replaceState(null, "", location.pathname + location.hash);
+if (hesap || donus) yukle(); else esitHata(new Error("misafir"));

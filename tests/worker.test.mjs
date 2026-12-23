@@ -21,40 +21,46 @@ function ortam() {
   const db = new DatabaseSync(":memory:");
   db.exec(readFileSync(new URL("../schema.sql", import.meta.url), "utf8"));
   const hazir = (sql, p = []) => ({ bind: (...a) => hazir(sql, a), first: async () => db.prepare(sql).get(...p) ?? null, run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...p).changes) } }) });
-  return { TEAM_DOMAIN: TAKIM, POLICY_AUD: AUD, ALLOWED_EMAIL: EPOSTA, ASSETS: { fetch: async () => new Response("SAYFA", { headers: { "Content-Type": "text/html" } }) }, DB: { prepare: hazir } };
+  return { TEAM_DOMAIN: TAKIM, POLICY_AUD: AUD, ALLOWED_EMAIL: EPOSTA, DB: { prepare: hazir } };
 }
+const YOLLAR = ["/hesap/durum", "/hesap/giris", "/hesap/baska"];
 const iste = (env, yol, t, o = {}) => worker.fetch(new Request(SITE + yol, { ...o, headers: { ...(t && { "Cf-Access-Jwt-Assertion": t }), ...o.headers } }), env);
-const yaz = (env, t, g, h = {}) => iste(env, "/api/durum", t, { method: "PUT", body: typeof g === "string" ? g : JSON.stringify(g), headers: { Origin: SITE, "Content-Type": "application/json", ...h } });
+const yaz = (env, t, g, h = {}) => iste(env, "/hesap/durum", t, { method: "PUT", body: typeof g === "string" ? g : JSON.stringify(g), headers: { Origin: SITE, "Content-Type": "application/json", ...h } });
 
-test("geçersiz her token 403 alır ve sayfa sızmaz", async () => {
+test("geçersiz her token hesap bölümünde 403 alır, okuyamaz ve yazamaz", async () => {
   const s = Math.floor(Date.now() / 1000), iyi = await token();
   const kotu = {
     yok: null, bozuk: "a.b.c", imzasiz: iyi.split(".").slice(0, 2).join(".") + ".", yabanciAnahtar: await token({}, {}, yabanci.privateKey), algNone: await token({}, { alg: "none" }), bilinmeyenKid: await token({}, { kid: "zz" }),
     suresiGecmis: await token({ exp: s - 1 }), suresiz: await token({ exp: undefined }), ileriTarihli: await token({ nbf: s + 3600 }), baskaUygulama: await token({ aud: ["baska"] }), baskaTakim: await token({ iss: "https://x.example" }), baskaEposta: await token({ email: "biri@example.com" }), epostasiz: await token({ email: undefined }),
     govdesiDegismis: [iyi.split(".")[0], b64(JSON.stringify({ aud: [AUD], iss: "https://" + TAKIM, email: EPOSTA, exp: s + 9999 })), iyi.split(".")[2]].join("."),
   };
-  for (const [ad, t] of Object.entries(kotu)) for (const yol of ["/", "/komutlar.js", "/api/durum"]) {
+  for (const [ad, t] of Object.entries(kotu)) for (const yol of YOLLAR) {
     const y = await iste(ortam(), yol, t);
     assert.equal(y.status, 403, ad + " " + yol);
     assert.equal(await y.text(), "Forbidden");
   }
+  for (const [ad, t] of Object.entries(kotu)) {
+    const env = ortam();
+    assert.equal((await yaz(env, t, { rev: 0, veri: { fav: ["sfc"], own: [] } })).status, 403, ad);
+    assert.equal((await (await iste(env, "/hesap/durum", iyi)).json()).rev, 0, ad);
+  }
 });
 
 test("ayar eksikse doğru token da geçmez", async () => {
-  for (const ad of ["TEAM_DOMAIN", "POLICY_AUD", "ALLOWED_EMAIL"]) assert.equal((await iste({ ...ortam(), [ad]: "" }, "/", await token())).status, 403, ad);
+  for (const ad of ["TEAM_DOMAIN", "POLICY_AUD", "ALLOWED_EMAIL"]) assert.equal((await iste({ ...ortam(), [ad]: "" }, "/hesap/durum", await token())).status, 403, ad);
 });
 
-test("sahibi sayfayı güvenlik başlıklarıyla alır", async () => {
-  const y = await iste(ortam(), "/", await token({ email: EPOSTA.toUpperCase() }));
-  assert.equal(y.status, 200);
-  assert.equal(await y.text(), "SAYFA");
+test("giriş yapan sahibi sayfaya döner, hesap yanıtı önbelleğe girmez", async () => {
+  const y = await iste(ortam(), "/hesap/giris", await token({ email: EPOSTA.toUpperCase() }));
+  assert.equal(y.status, 302);
+  assert.equal(y.headers.get("Location"), "/?giris=1");
   assert.match(y.headers.get("Content-Security-Policy"), /default-src 'none'/);
   assert.equal(y.headers.get("Cache-Control"), "private, no-store");
 });
 
 test("kayıt: ilk yazma, güncelleme, çatışma", async () => {
   const env = ortam(), t = await token(), k = { id: "own-1", t: "Deneme", c: "hostname", s: "cmd", k: "ag", fazla: "atilir" };
-  assert.deepEqual(await (await iste(env, "/api/durum", t)).json(), { rev: 0, veri: { fav: [], own: [] } });
+  assert.deepEqual(await (await iste(env, "/hesap/durum", t)).json(), { rev: 0, veri: { fav: [], own: [] } });
   assert.deepEqual(await (await yaz(env, t, { rev: 0, veri: { fav: ["sfc"], own: [k] } })).json(), { rev: 1 });
   assert.deepEqual(await (await yaz(env, t, { rev: 1, veri: { fav: ["sfc", "quser"], own: [k] } })).json(), { rev: 2 });
   for (const eski of [0, 1]) {
@@ -75,6 +81,10 @@ test("kayıt: yabancı kaynak ve bozuk veri reddedilir", async () => {
   assert.equal((await yaz(env, t, { rev: 0, veri: { fav: [1], own: [] } })).status, 400);
   assert.equal((await yaz(env, t, { rev: 0, veri: { fav: [], own: [{ id: "a", t: "b", c: "x".repeat(8001) }] } })).status, 400);
   assert.equal((await yaz(env, t, "x".repeat(600 * 1024))).status, 413);
-  assert.equal((await iste(env, "/api/durum", t, { method: "DELETE" })).status, 405);
-  assert.equal((await iste(env, "/api/baska", t)).status, 404);
+  assert.equal((await iste(env, "/hesap/durum", t, { method: "DELETE" })).status, 405);
+  assert.equal((await iste(env, "/hesap/baska", t)).status, 404);
+});
+
+test("hesap dışındaki yollar token'la bile veri vermez", async () => {
+  for (const yol of ["/yok", "/hesap", "/hesapdurum", "/api/durum", "/hesap%2Fdurum", "/HESAP/durum"]) assert.equal((await iste(ortam(), yol, await token())).status, 404, yol);
 });

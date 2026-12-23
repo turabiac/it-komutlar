@@ -1,4 +1,4 @@
-# IT komut kütüphanesi: site/ it.turabidenizturgut.xyz'de, Cloudflare Access arkasında, başka hiçbir adreste değil.
+# IT komut kütüphanesi: site/ it.turabidenizturgut.xyz'de herkese açık, /hesap/* Cloudflare Access arkasında.
 # Yayın: npm run yayinla. TEAM_DOMAIN, POLICY_AUD ve ALLOWED_EMAIL Worker secret'ıdır, buraya yazılmaz.
 name = "it-komutlar"
 main = "worker.js"
@@ -7,11 +7,11 @@ workers_dev = false
 preview_urls = false
 routes = [{ pattern = "it.turabidenizturgut.xyz", custom_domain = true }]
 
-# Her istek önce Worker'dan geçer: hiçbir dosya Access denetimi olmadan verilmez.
+# Dosyalar Worker'a uğramadan verilir (ücretsiz ve sınırsız); yalnızca /hesap/* Worker'a gider. Başlıklar: site/_headers.
 [assets]
 directory = "./site"
 binding = "ASSETS"
-run_worker_first = true
+run_worker_first = ["/hesap/*"]
 
 # Favoriler ve kendi eklenen komutlar. Tablo: npx wrangler d1 execute it-komutlar --remote --file schema.sql
 [[d1_databases]]
