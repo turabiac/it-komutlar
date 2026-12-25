@@ -21,9 +21,9 @@ test("her komutun ve alanın çevirisi var, fazlası yok", () => {
   tr.KOMUTLAR.forEach((k, i) => { for (const a of ["d", "n"]) assert.equal(!!KOMUTLAR[i][a], !!k[a], k.id + "." + a); });
 });
 test("içeride Türkçe kalmadı", () => {
-  for (const k of KOMUTLAR) for (const a of ["t", "d", "n", "c", "u"]) assert.doesNotMatch(k[a] || "", TURKCE, k.id + "." + a);
+  for (const k of KOMUTLAR) for (const a of ["t", "d", "n", "c", "u", "m"]) assert.doesNotMatch(k[a] || "", TURKCE, k.id + "." + a);
   for (const x of [...Object.values(KAT), ...Object.values(CAGRILAR), ...Object.values(ALAN).flat(), ...Object.values(NOT).flat(3), ...Object.values(ARAYUZ)]) assert.doesNotMatch(x, TURKCE, x);
-  const kod = tr.KOMUTLAR.map(k => k.c + "\n" + (k.u || "")).join("\n");
+  const kod = tr.KOMUTLAR.map(k => k.c + "\n" + (k.u || "") + "\n" + (k.m || "")).join("\n");
   for (const [a] of KOD) assert.ok(kod.includes(a), "kullanılmayan karşılık: " + a);
 });
 test("çeviri komutun kendisini değiştirmez", () => {
@@ -39,7 +39,7 @@ test("arayüzdeki her metnin çevirisi var", () => {
   const duz = app.split("\n").map(s => s.replace(/(^|\s)\/\/.*$/, "").replace(/\/\*.*?\*\//g, "")).join("\n");
   const metin = [...duz.matchAll(/"([^"\n]*)"|`([^`]*)`/g)].map(m => m[1] ?? m[2]).filter(x => TURKCE.test(x) || /^(Dikkat|Not|Favori|Sil|Kopyala|Temizle|Eklediklerim|Komut ekle)\b/.test(x));
   const sabit = [...html.replace(/<(script|style)[\s\S]*?<\/\1>/g, "").matchAll(/>([^<]+)</g)].map(m => m[1]).concat([...html.matchAll(/(?:placeholder|aria-label)="([^"]+)"/g)].map(m => m[1])).map(x => x.trim().replace(/\s+/g, " ")).filter(Boolean);
-  const dokunma = ["/", "PowerShell", "CMD", "Win+R", ",", "$cred", "-Credential $cred", "EN", "TR", "English", "Türkçe", "Dil / Language", "{{PC}}", "{{KULLANICI}}", "{{DOMAIN}}", "{{SUNUCU}}"];
+  const dokunma = ["/", "PowerShell", "WinRM", "CMD", "Win+R", ",", "$cred", "-Credential $cred", "EN", "TR", "English", "Türkçe", "Dil / Language", "{{PC}}", "{{KULLANICI}}", "{{DOMAIN}}", "{{SUNUCU}}"];
   for (const x of [...metin, ...sabit.filter(x => !dokunma.includes(x))]) assert.ok(ARAYUZ[x], "çevirisi yok: " + x);
   for (const x of Object.keys(ARAYUZ)) assert.ok(metin.includes(x) || sabit.includes(x) || app.includes(`"${x}"`), "kullanılmayan: " + x);
 });

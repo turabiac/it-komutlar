@@ -4,8 +4,8 @@ import { KOMUTLAR } from "../site/komutlar.js";
 import { hazirla } from "../site/cekirdek.js";
 if (process.argv[3] === "en") (await import("../site/en.js")).uygula();
 const satir = [];
-for (const k of KOMUTLAR) for (const kip of ["yerel", "uzak", "liste"]) {
-  const h = hazirla(k, kip, {});
-  if (h.kabuk === "ps" && (kip === "yerel" || h.sarili)) satir.push({ id: k.id, kip, metin: h.metin });
+for (const k of KOMUTLAR) for (const kip of ["yerel", "uzak", "liste"]) for (const yol of kip === "yerel" ? ["winrm"] : ["winrm", "winrmsiz", "surec"]) {
+  const h = hazirla(k, kip, {}, true, yol);
+  if (h.kabuk === "ps" && (kip === "yerel" || (h.sarili && h.yol === yol))) satir.push({ id: k.id, kip: yol === "winrm" ? kip : yol + "-" + kip, metin: h.metin });
 }
 writeFileSync(process.argv[2], "\ufeff" + JSON.stringify(satir));

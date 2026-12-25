@@ -4,8 +4,11 @@
 //   n   not / tuzak                                          e  aramada bulunması için ek kelimeler
 //   w   nerede çalışır: pc (hedef PC, WinRM ile sarılabilir; varsayılan) | ben (kendi sunucundan) | kul (kullanıcının oturumunda)
 //   u   uzak kipte c yerine kullanılacak PowerShell karşılığı (cmd'ye özgü yazımlar için)
+//   m   WinRM kapalıyken çalışan karşılığı: winrmsiz.js'ten gelir, buraya yazılmaz
 //   a   1: yönetici ister    y  0 okur, 1 değiştirir, 2 dikkat    b  1: yeniden başlatma ister
+// Arka arkaya iki ayrı tablo basan komutta her satır Format-Table ile biter; yoksa ikinci tablonun sütunları ekranda kaybolur.
 // {{AD}} yer tutucuları sayfadaki alanlardan dolar; varsayılanları DEGISKEN içinde.
+import { winrmsizEkle } from "./winrmsiz.js";
 const r = String.raw;
 
 export const DEGISKEN = {
@@ -119,6 +122,22 @@ pktmon etl2pcap C:\Temp\ag.etl --out C:\Temp\ag.pcapng`, d: "Wireshark kurmadan 
   { id: "cred", k: "uzak", w: "ben", t: "Admin kimliğini bir kez al", c: r`$cred = Get-Credential '{{DOMAIN}}\{{ADMIN}}'`, d: "Şifreyi bir kez sorar, pencere açık kaldıkça uzak komutlar $cred ile çalışır. Dosyaya yazmaz.", e: "credential sifre kimlik" },
   { id: "wsman", k: "uzak", w: "ben", t: "WinRM cevap veriyor mu", c: r`Test-WSMan -ComputerName {{PC}}`, d: "Cevap gelirse uzak komutlar çalışır.", n: "Hata alırsan sırayla: PC açık mı, isim doğru IP'ye mi çözülüyor, 5985 açık mı.", e: "winrm test baglanti" },
   { id: "winrm-port", k: "uzak", w: "ben", t: "WinRM portunu sına", c: r`Test-NetConnection {{PC}} -Port 5985`, d: "Test-WSMan başarısızsa sorun ağda mı serviste mi ayırır.", e: "5985 winrm firewall" },
+  { id: "yol-bul", k: "uzak", w: "ben", t: "WinRM cevap vermiyor: hangi yol açık", c: r`$pc = '{{PC}}'
+"DNS : $((Resolve-DnsName $pc -Type A -ErrorAction SilentlyContinue).IPAddress -join ', ')"
+"Ping: $(Test-Connection $pc -Count 1 -Quiet)"
+foreach ($x in @(5985, 'WinRM'), @(135, 'DCOM'), @(445, 'C$'), @(3389, 'RDP')) {
+  $t = New-Object Net.Sockets.TcpClient
+  $acik = try { $t.ConnectAsync($pc, $x[0]).Wait(2000) } catch { $false }
+  $t.Close()
+  [pscustomobject]@{ Port = $x[0]; Yol = $x[1]; Acik = $acik }
+}`, d: "\"WinRM cannot complete the operation\" hatasında ilk bakılacak yer. PC mi kapalı, yalnızca WinRM mi, on saniyede ayırır. 135 True ise komutlarda WinRM'siz yolunu seç.", n: "Hepsi False ise PC kapalı, ağda değil ya da DNS eski IP'yi veriyordur; o zaman hiçbir yol çalışmaz. 5985 True olduğu hâlde hata sürüyorsa çoğunlukla kimlik ya da yetki sorunudur. 135 True ama WinRM'siz komut düşüyorsa güvenlik duvarında WMI kuralı kapalıdır.", e: "winrmoperationtimeout pssessionstatebroken psremotingtransportexception openerror cannot complete the operation invoke-command calismiyor baglanti hata port 5985 135 445 dcom alternatif" },
+  { id: "winrm-dcom", k: "uzak", w: "ben", y: 1, t: "Durmuş WinRM servisini uzaktan başlat", c: r`if ($c = New-CimSession -ComputerName {{PC}} -Credential $cred -SessionOption (New-CimSessionOption -Protocol Dcom)) {
+  $sv = Get-CimInstance Win32_Service -Filter "Name='WinRM'" -CimSession $c
+  [pscustomobject]@{ PC = (Get-CimInstance Win32_ComputerSystem -CimSession $c).Name; WinRM = $sv.State; StartMode = $sv.StartMode }
+  if ($sv.State -eq 'Stopped' -and $sv.StartMode -ne 'Disabled') { "ReturnValue: $(($sv | Invoke-CimMethod -MethodName StartService).ReturnValue)" }
+  Remove-CimSession $c
+}`, d: "WinRM'e DCOM (port 135) üzerinden bakar, durmuşsa başlatır. ReturnValue 0 ise başladı, Invoke-Command'ı yeniden dene.", n: "PC sütunundaki ad yazdığın PC değilse DNS seni başka PC'ye götürüyordur. Servis Disabled ise dokunmaz: bilerek kapatılmış olabilir, sistem ekibine sor. Güvenlik duvarını açmaz.", e: "winrmoperationtimeout servis durmus stopped dcom baslat" },
+  { id: "netonly", k: "uzak", s: "cmd", w: "ben", t: "Admin kimliğiyle PowerShell penceresi aç", c: r`runas /netonly /user:{{DOMAIN}}\{{ADMIN}} powershell`, d: "Bu pencereden ağa giden her şey admin hesabınla gider, yereldeki işler kendi hesabınla kalır. -Credential almayan araçlar (w32tm, nltest, Invoke-GPUpdate, shutdown /m) için.", n: "Şifreyi yanlış yazsan da pencere açılır, hata ilk uzak komutta çıkar.", e: "runas farkli kullanici credential" },
   { id: "enter", k: "uzak", w: "ben", t: "Uzak PC'de komut satırı aç", c: r`Enter-PSSession -ComputerName {{PC}} -Credential $cred`, d: "Kullanıcıyı rahatsız etmeden PC'nin içinde çalışırsın. Çıkmak için exit.", n: "Buradan \\\\sunucu\\paylaşım'a erişemezsin (çift atlama). Dosyayı önce PC'ye kopyala.", e: "etsn winrm remote shell" },
   { id: "icm", k: "uzak", w: "ben", t: "Uzak PC'de tek komut çalıştır", c: r`Invoke-Command -ComputerName {{PC}} -Credential $cred -ScriptBlock { hostname }`, d: "Süslü parantezin içini değiştir. Kendi değişkenini içeride $using:degisken diye kullan.", e: "icm winrm remote" },
   { id: "session", k: "uzak", w: "ben", t: "Kalıcı oturum aç", c: r`$s = New-PSSession -ComputerName {{PC}} -Credential $cred`, d: "Aynı PC'ye birkaç iş yapacaksan. Dosya kopyalamak için de bu gerekir.", n: "Bitince kapat: Remove-PSSession $s", e: "pssession" },
@@ -145,10 +164,10 @@ Remove-CimSession $c`, d: "wmic'in yerini aldı. Yeni Windows 11 sürümlerinde 
   { id: "restart-wait", k: "uzak", w: "ben", y: 2, b: 1, t: "Yeniden başlat ve açılmasını bekle", c: r`Restart-Computer -ComputerName {{PC}} -Credential $cred -Force -Wait -For PowerShell -Timeout 900`, d: "PC geri gelip PowerShell cevap verince komut biter.", n: "-Force açık belgeleri kaydetmeden kapatır. Önce quser ile içeride biri var mı bak.", e: "reboot restart" },
   { id: "shutdown-msg", k: "uzak", s: "cmd", a: 1, y: 2, b: 1, t: "Mesajlı, gecikmeli yeniden başlatma", c: r`shutdown /r /t 600 /c "Bilgi Islem: guncelleme icin 10 dakika sonra yeniden baslayacak. Lutfen kaydedin."`, d: "Kullanıcıya 10 dakika verir.", n: "Vazgeçmek için: shutdown /a", e: "reboot kapat iptal shutdown /a" },
   { id: "msg", k: "uzak", s: "cmd", a: 1, t: "Kullanıcının ekranına mesaj yaz", c: r`msg * /time:120 "Bilgi Islem: 5 dakika sonra uzaktan baglanacagiz."`, d: "Oturumu açık olan herkese pencere çıkarır.", e: "mesaj bildirim" },
-  { id: "winrm-status", k: "uzak", a: 1, w: "kul", t: "WinRM neden cevap vermiyor", c: r`Get-Service WinRM | Select-Object Status, StartType
+  { id: "winrm-status", k: "uzak", a: 1, w: "kul", t: "WinRM neden cevap vermiyor", c: r`Get-Service WinRM | Select-Object Status, StartType | Format-Table
 winrm enumerate winrm/config/listener
-Get-NetFirewallRule -Group '@FirewallAPI.dll,-30267' | Select-Object Name, Enabled, Profile
-Get-NetConnectionProfile | Select-Object InterfaceAlias, NetworkCategory`, d: "PC'nin başında çalıştır: servis, dinleyici, güvenlik duvarı kuralı ve ağ profili. Ağ \"Public\" ise kural dar kapsamlıdır.", e: "winrm kapali listener public" },
+Get-NetFirewallRule -Group '@FirewallAPI.dll,-30267' | Select-Object Name, Enabled, Profile | Format-Table
+Get-NetConnectionProfile | Select-Object InterfaceAlias, NetworkCategory | Format-Table`, d: "PC'nin başında çalıştır: servis, dinleyici, güvenlik duvarı kuralı ve ağ profili. Ağ \"Public\" ise kural dar kapsamlıdır.", e: "winrm kapali listener public" },
   { id: "enable-psr", k: "uzak", a: 1, w: "kul", y: 2, t: "Bu PC'de WinRM'i aç", c: r`Enable-PSRemoting -Force`, d: "Servisi başlatır, dinleyiciyi ve güvenlik duvarı kuralını ekler.", n: "Bir güvenlik ayarını değiştirir. Tek PC'de sınama dışında doğrusu sistem ekibinin GPO ile açması. Önce onay al.", e: "winrm quickconfig ac" },
   { id: "wol", k: "uzak", w: "ben", t: "Kapalı PC'yi ağdan uyandır", c: r`$mac = '{{MAC}}' -replace '[^0-9A-Fa-f]'
 $bayt = 0..5 | ForEach-Object { [Convert]::ToByte($mac.Substring($_ * 2, 2), 16) }
@@ -434,8 +453,8 @@ Get-ChildItem "$env:windir\Minidump" -ErrorAction SilentlyContinue | Select-Obje
   { id: "defender-scan", k: "guvenlik", a: 1, y: 1, t: "İmzaları güncelle, hızlı tarama yap", c: r`Update-MpSignature
 Start-MpScan -ScanType QuickScan`, d: "Şüpheli dosya açan kullanıcıda ilk adım.", n: "Zararlı yazılım şüphesi varsa PC'yi ağdan ayır ve güvenlik ekibine bildir. Kendi başına temizleyip kapatma.", e: "antivirus virus tarama" },
   { id: "defender-hits", k: "guvenlik", a: 1, t: "Defender ne buldu", c: r`Get-MpThreatDetection | Sort-Object InitialDetectionTime -Descending | Select-Object -First 10 InitialDetectionTime, @{n='Tehdit';e={(Get-MpThreat -ThreatID $_.ThreatID).ThreatName}}, ActionSuccess, Resources`, d: "Son tespitler ve dosya yolları.", e: "virus tehdit karantina" },
-  { id: "fw", k: "guvenlik", t: "Güvenlik duvarı ve ağ profili", c: r`Get-NetFirewallProfile | Select-Object Name, Enabled, DefaultInboundAction
-Get-NetConnectionProfile | Select-Object InterfaceAlias, Name, NetworkCategory`, d: "Domain PC'sinde ağ DomainAuthenticated olmalı. Public ise PC, domain controller'ı görememiştir ve kurallar sıkılaşır.", e: "firewall public domain" },
+  { id: "fw", k: "guvenlik", t: "Güvenlik duvarı ve ağ profili", c: r`Get-NetFirewallProfile | Select-Object Name, Enabled, DefaultInboundAction | Format-Table
+Get-NetConnectionProfile | Select-Object InterfaceAlias, Name, NetworkCategory | Format-Table`, d: "Domain PC'sinde ağ DomainAuthenticated olmalı. Public ise PC, domain controller'ı görememiştir ve kurallar sıkılaşır.", e: "firewall public domain" },
   { id: "laps", k: "guvenlik", w: "ben", t: "Yerel yönetici şifresi (Windows LAPS)", c: r`Get-LapsADPassword {{PC}} -AsPlainText | Select-Object ComputerName, Account, Password, ExpirationTimestamp`, d: "Domain'e giremeyen PC'de yerel yönetici olarak girmek için.", n: "Yetki ister ve okuma kayda geçer. İşin bitince şifreyi yenilet: Reset-LapsPassword (PC'de çalışır).", e: "laps local administrator parola" },
   { id: "certs", k: "guvenlik", a: 1, t: "Süresi yaklaşan sertifikalar", c: r`Get-ChildItem Cert:\LocalMachine\My | Where-Object NotAfter -lt (Get-Date).AddDays(60) | Select-Object Subject, NotAfter, Thumbprint`, d: "Kurumsal Wi-Fi ya da VPN birden bağlanmıyorsa.", e: "sertifika 802.1x vpn wifi" },
   { id: "activation", k: "guvenlik", s: "cmd", t: "Windows etkinleştirme durumu", c: r`cscript //nologo %windir%\System32\slmgr.vbs /dlv`, u: r`cscript //nologo "$env:windir\System32\slmgr.vbs" /dlv`, d: "Lisans türü, KMS sunucusu ve kalan süre.", e: "aktivasyon slmgr lisans kms" },
@@ -466,9 +485,12 @@ export const CAGRI = [
   ["yazici", "Yazıcı yazdırmıyor", ["printers", "printer-port", "spooler", "printer-test", "printer-log", "printer-drivers"]],
   ["kilit", "Hesap sürekli kilitleniyor", ["ad-status", "ad-lockout-src", "failedlogon", "cmdkey", "cmdkey-del", "netuse", "quser", "ad-unlock"]],
   ["guncelleme", "Güncelleme hata veriyor", ["reboot-pending", "disk-free", "wu-history", "errcode", "dism-restore", "sfc", "wu-reset", "wu-pending"]],
+  ["baglanti", "Uzak PC'ye bağlanamıyorum", ["yol-bul", "winrm-dcom", "sysinfo", "netonly", "ad-pc", "wol", "winrm-status"]],
   ["guven", "Domain güven ilişkisi koptu", ["nltest-dc", "time-status", "time-sync", "trust-test", "laps", "trust-repair"]],
   ["disk", "C: sürücüsü doldu", ["disk-free", "disk-folders", "ost-size", "profiles", "temp-clean", "cleanmgr", "dism-cleanup", "hiber-off"]],
   ["outlook", "Outlook açılmıyor", ["outlook-safe", "appcrash", "outlook-nav", "ost-size", "outlook-profile", "ost-rename", "office-repair"]],
   ["mavi", "Mavi ekran, kendi kapanıyor", ["shutdowns", "bsod", "diskerr", "disk-health", "driver-ver", "run-mdsched", "dism-sfc"]],
   ["dagitim", "Çok PC'ye sürücü ya da program bas", ["cred", "bulk-sweep", "bulk-sessions", "bulk-copy", "bulk-msi", "bulk-driver", "bulk-wifi", "driver-ver"]],
 ];
+
+winrmsizEkle(KOMUTLAR);

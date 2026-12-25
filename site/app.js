@@ -30,6 +30,13 @@ const yerel = {
 let deger = yerel.oku("deger", {});
 let kip = yerel.oku("kip", "yerel");
 let kimlik = yerel.oku("kimlik", true);
+const YOL = {   // uzak PC'ye gidiş yolu: [düğme, açıklama]
+  winrm: ["WinRM", "Invoke-Command kullanır, port 5985. Önce bunu dene."],
+  winrmsiz: ["WinRM'siz", "WinRM kapalıyken aynı işi DCOM ve Windows'un kendi uzak araçlarıyla yapar, çoğu için port 135 yeter. Karşılığı olmayan komut WinRM ile kalır ve altında yazar."],
+  surec: ["WMI süreci", "Komutu uzak PC'de süreç olarak başlatır, çıktısını C$ paylaşımından okur (port 135 ve 445). Güvenlik yazılımı bunu saldırı sayabilir: önce güvenlik ekibinden onay al. Tek PC içindir."],
+};
+let yol = yerel.oku("yol", "winrm");
+if (!YOL[yol]) yol = "winrm";
 let son = yerel.oku("son", []);
 // Girişsiz kullanımda favoriler ve eklenen komutlar "durum" altında, yalnızca bu tarayıcıda durur. Sahip girişinde "hesap.durum",
 // sunucudakinin kopyasıdır. İkisi karışmaz: ortak bir tarayıcıda başkasının eklediği komut kendiliğinden hesaba geçmez.
@@ -203,21 +210,41 @@ function kullanildi(k) {
 }
 
 function kutu(k) {
-  const kod = el("code"), ad = el("span", { class: "ad" });
+  const kod = el("code"), ad = el("span", { class: "ad" }), uyari = el("p", { class: "yol-not" });
   const dugme = el("button", { type: "button" }, T("Kopyala"));
-  const kap = el("div", { class: "kutu" }, el("pre", {}, ad, kod), dugme);
+  const yollar = el("div", { class: "yollar", role: "group", "aria-label": T("Bağlantı yolu") }, Object.entries(YOL).map(([y, [baslik]]) =>
+    el("button", { type: "button", "data-yol": y, onclick: () => yolSec(y, kap) }, T(baslik))));
+  const kap = el("div", { class: "kutu" }, yollar, el("pre", {}, ad, kod), dugme, uyari);
   let metin = "";
   kap.yenile = () => {
-    const h = hazirla(k, kip, isaretli(), kimlik);
+    const h = hazirla(k, kip, isaretli(), kimlik, yol);
     metin = temiz(h.metin);
     kap.className = "kutu " + h.kabuk;
-    ad.textContent = KABUK[h.kabuk];
+    ad.textContent = KABUK[h.kabuk] + (h.port ? ", port " + h.port : "");
     dugme.setAttribute("aria-label", T("Kopyala: {0}", k.t));
+    yollar.hidden = !h.sarili;
+    for (const d of yollar.children) {
+      const y = d.dataset.yol;
+      d.setAttribute("aria-pressed", String(h.yol === y));
+      d.disabled = y !== "winrm" && hazirla(k, kip, {}, kimlik, y).yol !== y;
+    }
+    uyari.textContent = !h.sarili ? "" : h.yol !== yol && h.yol === "winrm" ? T("Bu komutun WinRM'siz karşılığı yok, WinRM ile duruyor.")
+      : h.yol === "surec" ? T("Önce güvenlik ekibinden onay al: güvenlik yazılımı bunu saldırı sayabilir.")
+      : h.pencere ? T("Kimliği pencereden alır: PowerShell'i admin hesabınla aç.") : "";
     renklendir(kod, h.metin, h.kabuk);
   };
   dugme.addEventListener("click", () => { kopyala(metin, dugme, kod); if (!k.sabit) kullanildi(k); });
   kap.yenile();
   return kap;
+}
+
+// Seçim bütün komutlara uygulanır. Üstteki kutuların boyu değişse de tıklanan kart ekranda yerinde kalır.
+function yolSec(y, kap) {
+  const once = kap?.getBoundingClientRect().top;
+  yol = y; yerel.yaz("yol", yol);
+  kipCiz();
+  for (const x of document.querySelectorAll(".kutu")) x.yenile?.();
+  if (kap) scrollBy(0, kap.getBoundingClientRect().top - once);
 }
 
 // Aranan kelimeyi başlık ve açıklamada işaretler. sade() harf sayısını değiştirdiğinde (ör. İ) işaretlemeden bırakır.
@@ -320,6 +347,8 @@ function kipCiz() {
   $("kimlik").hidden = kip === "yerel";
   $("kip-" + kip).checked = true;
   $("kimlik-var").checked = kimlik;
+  $("yol-" + yol).checked = true;
+  $("yol-acik").textContent = T(YOL[yol][1]);
 }
 
 let zaman;
@@ -425,6 +454,7 @@ for (const d of document.querySelectorAll("[data-dil]")) {
 $("ara").addEventListener("input", () => { ciz(); scrollTo(0, 0); });
 $("kabuk").addEventListener("change", ciz);
 for (const r of document.querySelectorAll("input[name=kip]")) r.addEventListener("change", () => { kip = r.value; yerel.yaz("kip", kip); kipCiz(); ciz(); });
+for (const r of document.querySelectorAll("input[name=yol]")) r.addEventListener("change", () => yolSec(r.value));
 $("kimlik-var").addEventListener("change", e => { kimlik = e.target.checked; yerel.yaz("kimlik", kimlik); ciz(); });
 
 $("ara").addEventListener("keydown", e => {

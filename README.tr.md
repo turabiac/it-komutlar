@@ -7,7 +7,8 @@ https://it.turabidenizturgut.xyz: service desk için aranabilir CMD / PowerShell
 | Dosya | İş |
 |---|---|
 | `site/komutlar.js` | Bütün komutlar, kategoriler ve "sık gelen çağrılar". Komut eklemek için burası (alanlar dosyanın başında). |
-| `site/cekirdek.js` | Yer tutucuları doldurma, Invoke-Command ile sarmalama, arama. |
+| `site/cekirdek.js` | Yer tutucuları doldurma, seçilen bağlantı yoluyla sarmalama (WinRM, WinRM'siz, WMI süreci), arama. |
+| `site/winrmsiz.js` | WinRM cevap vermeyen PC için karşılıklar (DCOM oturumu ya da aracın kendi uzak parametresi). Karşılığı olmayan komut WinRM ile kalır. |
 | `site/mesaj.js` | Talep notu: hangi komut hangi iş, işin sonuç düğmeleri ve kapanış mesajının cümleleri. Yeni komut ya bir işe bağlanır ya da `tests/mesaj.test.mjs` içindeki `MESAJSIZ` listesine yazılır. |
 | `site/dil.js`, `site/en.js` | EN/TR düğmesi ve İngilizce metinler. Türkçe kaynaktır; yeni komutun ya da metnin karşılığı `en.js`'e yazılmazsa test hata verir. `?lang=en` bağlantısı İngilizce açar. |
 | `site/app.js`, `style.css` | Arayüz. |

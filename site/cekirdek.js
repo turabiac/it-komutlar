@@ -7,18 +7,51 @@ export const yerler = metin => [...new Set([...metin.matchAll(YER)].map(m => m[1
 
 export const doldur = (metin, deger) => metin.replace(YER, (_, ad) => deger[ad] || DEGISKEN[ad]?.[1] || ad);
 
-// kip: "yerel" | "uzak" | "liste". Dönüş: { kabuk, metin, sarili }
-export function hazirla(k, kip, deger, kimlik = true) {
+const KIMLIK = " -Credential $cred";
+const oturum = (hedef, kim) => `New-CimSession -ComputerName ${hedef}${kim} -SessionOption (New-CimSessionOption -Protocol Dcom)`;
+const girinti = (metin, n = 2) => metin.split("\n").map(s => " ".repeat(n) + s).join("\n");
+
+// kip: "yerel" | "uzak" | "liste". yol: "winrm" | "winrmsiz" (k.m) | "surec" (yalnızca tek PC).
+// Dönüş: { kabuk, metin, sarili } ve sarılıysa gerçekten kullanılan yol, port, pencere (kimliği pencereden alan araç).
+export function hazirla(k, kip, deger, kimlik = true, yol = "winrm") {
   const kabuk = k.s || "ps", nerede = k.w || "pc";
   if (kip === "yerel" || nerede !== "pc" || kabuk === "run")
     return { kabuk, metin: doldur(k.c, deger), sarili: false };
-  const govde = doldur(k.u || k.c, deger);
-  const hedef = doldur(kip === "liste" ? "(Get-Content '{{LISTE}}')" : "{{PC}}", deger);
-  const bas = `Invoke-Command -ComputerName ${hedef}${kimlik ? " -Credential $cred" : ""}${kip === "liste" ? " -ThrottleLimit 32" : ""} -ScriptBlock {`;
-  const metin = govde.includes("\n") || govde.length > 90
-    ? `${bas}\n${govde.split("\n").map(s => "  " + s).join("\n")}\n}`
-    : `${bas} ${govde} }`;
-  return { kabuk: "ps", metin, sarili: true };
+  const ham = k.u || k.c, liste = kip === "liste", kim = kimlik ? KIMLIK : "", hedef = liste ? "(Get-Content '{{LISTE}}')" : "{{PC}}";
+  const don = (metin, ek) => ({ kabuk: "ps", metin: doldur(metin, deger), sarili: true, ...ek });
+  if (yol === "surec" && !liste && !/^'@/m.test(ham)) return don(surec(ham, kim), { yol, port: "135 + 445" });
+  if (yol !== "winrm" && k.m) {
+    const pencere = !/\$cred|\$c\b/.test(k.m);
+    return don(winrmsiz(k.m.replaceAll(KIMLIK, kim), liste, oturum(hedef, kim)), { yol: "winrmsiz", pencere, port: pencere ? null : k.m.includes("New-PSDrive") ? "445" : "135" });
+  }
+  const dolu = doldur(ham, deger), bas = `Invoke-Command -ComputerName ${hedef}${kim}${liste ? " -ThrottleLimit 32" : ""} -ScriptBlock {`;
+  return don(dolu.includes("\n") || dolu.length > 90 ? `${bas}\n${girinti(ham)}\n}` : `${bas} ${ham} }`, { yol: "winrm", port: "5985" });
+}
+
+// Oturum açılamazsa gövde hiç çalışmaz: eski bir $c ile yanlış PC'ye gidilmez.
+function winrmsiz(m, liste, ac) {
+  if (/\$c\b/.test(m))
+    return `${liste ? `foreach ($c in ${ac}) {\n  "--- $($c.ComputerName)"` : `if ($c = ${ac}) {`}\n${girinti(m)}\n  Remove-CimSession $c\n}`;
+  return liste ? `foreach ($pc in Get-Content '{{LISTE}}') {\n  "--- $pc"\n${girinti(m)}\n}` : m.replace(/\$pc\b/g, "{{PC}}");
+}
+
+// Betik ve çıktı C:\Windows\Temp'te durur: C:\Temp'teki dosyayı sıradan kullanıcı değiştirebilir, buradakini değiştiremez.
+function surec(govde, kim) {
+  return `if ($c = ${oturum("{{PC}}", kim)}) {
+  if (New-PSDrive -Name U -PSProvider FileSystem -Root "\\\\{{PC}}\\C$"${kim}) {
+    $n = "it-$(Get-Random)"
+    Set-Content "U:\\Windows\\Temp\\$n.ps1" -Encoding Unicode -Value @'
+${govde}
+'@
+    $p = Invoke-CimMethod -CimSession $c -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = "powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \`"& 'C:\\Windows\\Temp\\$n.ps1' *> 'C:\\Windows\\Temp\\$n.txt'\`"" }
+    "ReturnValue: $($p.ReturnValue)"
+    while ($p.ProcessId -and (Get-CimInstance Win32_Process -Filter "ProcessId=$($p.ProcessId)" -CimSession $c)) { Start-Sleep -Seconds 2 }
+    Get-Content "U:\\Windows\\Temp\\$n.txt"
+    Remove-Item "U:\\Windows\\Temp\\$n.*"
+    Remove-PSDrive U
+  }
+  Remove-CimSession $c
+}`;
 }
 
 // "Yazıcı" ile "yazici" aynı bulunur.

@@ -2,7 +2,7 @@
 
 [Türkçe](README.tr.md)
 
-A searchable library of 280 CMD and PowerShell commands for service desk work, in English and Turkish.
+A searchable library of 283 CMD and PowerShell commands for service desk work, in English and Turkish.
 
 **Live: https://it.turabidenizturgut.xyz/?lang=en**
 
@@ -13,6 +13,7 @@ A searchable library of 280 CMD and PowerShell commands for service desk work, i
 - **Search by problem, not by syntax.** "print queue", "blue screen" or `0x800f081f` finds the right command. There are also ordered playbooks for common tickets.
 - **Fills in the command.** Type the PC, user and domain once and every command uses them.
 - **Runs anywhere.** One switch turns a local command into `Invoke-Command` for one remote PC or for a list of PCs.
+- **Works when WinRM does not.** On every remote command you can switch from WinRM to an equivalent over DCOM or the tool's own remote option. A command without an equivalent says so.
 - **Writes the ticket note.** Copied commands become steps, you pick the result, and the closing message is built from them. It never states a result you did not pick.
 - **Keeps data local.** PC names, user names and ticket notes stay in the browser.
 
@@ -23,6 +24,7 @@ Vanilla JavaScript modules without a build step or runtime dependencies, on a Cl
 | File | Purpose |
 |---|---|
 | `site/komutlar.js` | The commands, categories and playbooks (Turkish is the source language) |
+| `site/winrmsiz.js` | Equivalents for PCs where WinRM does not answer |
 | `site/en.js`, `site/dil.js` | English texts and the language switch |
 | `site/mesaj.js` | Ticket note: tasks, results and sentence building |
 | `site/cekirdek.js` | Placeholders, remote wrapping and search |

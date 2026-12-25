@@ -36,6 +36,14 @@
 </section>
 
 <div id="kimlik" hidden>
+  <fieldset class="kip" id="yollar">
+    <legend>Bağlantı yolu</legend>
+    <label><input type="radio" name="yol" id="yol-winrm" value="winrm" checked><span>WinRM</span></label>
+    <label><input type="radio" name="yol" id="yol-winrmsiz" value="winrmsiz"><span>WinRM'siz</span></label>
+    <label><input type="radio" name="yol" id="yol-surec" value="surec"><span>WMI süreci</span></label>
+  </fieldset>
+  <p id="yol-acik" aria-live="polite"></p>
+  <p><a href="#cagri-baglanti">Bağlantı hatası mı aldın? Önce hangi yolun açık olduğuna bak.</a></p>
   <p>Uzak komutlar <code>$cred</code> kullanır. PowerShell penceresinde önce bir kez bunu çalıştır:</p>
   <div id="kimlik-kod"></div>
   <label class="onay"><input type="checkbox" id="kimlik-var" checked> Komutlara <code>-Credential $cred</code> ekle <small>(pencereyi zaten admin hesabınla açtıysan kapat)</small></label>

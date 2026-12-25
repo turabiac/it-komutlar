@@ -6,7 +6,7 @@ import { ISLER, IS, HIZLI, komuttanIs, aciklama, mesaj } from "../site/mesaj.js"
 
 // Mesajda yeri olmayan komutlar: bağlantı kurma, bilgi okuma, hazırlık. Yeni komut ya bir işe bağlanır ya da buraya yazılır.
 const MESAJSIZ = new Set(`dism-wiminfo reagentc restore-points reboot-pending wu-packages portuser wifi-export
-  cred wsman winrm-port enter icm session copyto copyfrom adminshare doublehop cim rdp shadow msra compmgmt msg winrm-status enable-psr wol
+  yol-bul winrm-dcom netonly cred wsman winrm-port enter icm session copyto copyfrom adminshare doublehop cim rdp shadow msra compmgmt msg winrm-status enable-psr wol
   bulk-ou bulk-sweep bulk-icm bulk-sessions bulk-copy bulk-system-clean ad-pc ad-stale rsat local-admins cmdkey gpresult gpresult-remote
   quser profiles profilelist logon-history netuse apps app-find appx-list features netver assoc ost-size office-ver shadows hash
   sysinfo serial driver-list driver-export ram monitors tpm svc-stopped tasks-failed evtx errcode bl-status bl-key-local bl-backup bl-suspend laps`.split(/\s+/));

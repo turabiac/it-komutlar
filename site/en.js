@@ -80,6 +80,9 @@ export const KOMUT = {
   "copyfrom": ["Get a file from a remote PC", "For fetching a log or a report."],
   "adminshare": ["Send a file through the C$ admin share", "The fastest way for large files. You must be a local admin on the target, and 445 must be open."],
   "doublehop": ["Let the remote PC fetch from a share", "Solves the \"Access is denied\" error you get when a remote session opens a share (double hop): you pass the credential again inside.", "Your credential is sent to that PC. Do not do this on a suspicious or infected PC."],
+  "yol-bul": ["WinRM does not answer: which way is open", "The first thing to check after \"WinRM cannot complete the operation\". Tells in about ten seconds whether the PC is off or only WinRM is closed. If 135 is True, pick Without WinRM on the commands.", "All False means the PC is off, not on the network, or DNS gives an old IP; then no way works. If 5985 is True and the error stays, it is usually the credential or a permission. If 135 is True but the command without WinRM fails, the WMI firewall rule is off.", "connection error alternative cannot connect"],
+  "winrm-dcom": ["Start a stopped WinRM service remotely", "Looks at WinRM over DCOM (port 135) and starts it if it is stopped. ReturnValue 0 means it started: try Invoke-Command again.", "If the name in the PC column is not the one you typed, DNS sends you to another PC. It leaves a Disabled service alone: it may be off on purpose, ask the systems team. It does not open the firewall.", "service stopped start"],
+  "netonly": ["Open a PowerShell window with the admin credential", "Everything this window sends over the network uses your admin account, local work stays with your own. For tools without -Credential (w32tm, nltest, Invoke-GPUpdate, shutdown /m).", "The window opens even with a wrong password; the error shows up at the first remote command.", "different user"],
   "cim": ["Read information over a CIM session", "It replaced wmic, which recent Windows 11 versions no longer install."],
   "rdp": ["Remote Desktop", "Locks the user's session. To see the screen together, use a shadow session."],
   "shadow": ["Join the user's screen (shadow)", "The user approves on screen and you both see the same desktop. Get the session number from quser.", "Shadowing must be allowed by GPO, and the firewall rule must be on.", "screen sharing"],
@@ -283,7 +286,7 @@ export const KAT = {
   olay: "Event log", guvenlik: "Security and licenses", kisayol: "Win+R shortcuts",
 };
 export const CAGRILAR = {
-  yavas: "PC is slow", "ag-yok": "No internet or network", yazici: "Printer does not print", kilit: "Account keeps locking", guncelleme: "Updates fail", guven: "Domain trust is broken",
+  yavas: "PC is slow", "ag-yok": "No internet or network", yazici: "Printer does not print", kilit: "Account keeps locking", guncelleme: "Updates fail", guven: "Domain trust is broken", baglanti: "Cannot connect to a remote PC",
   disk: "C: drive is full", outlook: "Outlook does not open", mavi: "Blue screen, shuts down by itself", dagitim: "Push a driver or program to many PCs",
 };
 export const ALAN = {
@@ -312,6 +315,7 @@ export const KOD = [
   ["AgGecidi", "Gateway"], ["Bilesen", "Component"], ["DosyaIslemi", "FileRename"], ["Kullanici", "User"], ["SeriNo", "Serial"], ["SonAcilis", "LastBoot"], ["SifreBitis", "PasswordExpires"], ["Kimde", "OnlyIn"],
   ["Anahtar", "Key"], ["Klasor", "Folder"], ["Durum", "State"], ["Olay", "Event"], ["Acildi", "Logon"], ["Kapandi", "Logoff"], ["Hesap", "Account"], ["ToplamGB", "TotalGB"], ["KalanGB", "FreeGB"], ["KalanYuzde", "FreePercent"],
   ["Asinma", "Wear"], ["Derece", "TempC"], ["Zaman", "Time"], ["AcilisSn", "BootSeconds"], ["Mesaj", "Message"], ["Modul", "Module"], ["Tehdit", "Threat"], ["KaynakPC", "SourcePC"], ["Surum", "Version"], ["Derleme", "Build"],
+  ["$dur", "$stop"], ["$bas", "$start"], ["$bak", "$test"], ["$acik", "$open"], ["Durdurma", "Stop"], ["Baslatma", "Start"], ["Ayar", "Setting"], ["Deger", "Value"], ["Etkin", "Enabled"], ["Koruma", "Protected"], ["Sifreli", "Encrypted"], ["Lisansli", "Licensed"], ["Acik", "Open"], ["Yol", "Path"],
   ["Sonuc", "Result"], ["Son", "Output"], ["Kod", "Code"], ["Tur", "Type"],
 ];
 const KACIS = /[.*+?^${}()|[\]\\]/g;
@@ -381,6 +385,12 @@ export const ARAYUZ = {
   "Nerede çalışacak": "Where it runs", "Bu PC'de": "This PC", "Uzak PC": "Remote PC", "PC listesi": "PC list", "Bilgileri doldur": "Fill in the details",
   "Uzak komutlar": "Remote commands use", "kullanır. PowerShell penceresinde önce bir kez bunu çalıştır:": ". Run this once in the PowerShell window first:",
   "Komutlara": "Add", "ekle": "to the commands", "(pencereyi zaten admin hesabınla açtıysan kapat)": "(turn it off if you opened the window with your admin account)",
+  "Bağlantı yolu": "Connection", "WinRM'siz": "Without WinRM", "WMI süreci": "WMI process", "Bağlantı hatası mı aldın? Önce hangi yolun açık olduğuna bak.": "Got a connection error? First check which way is open.",
+  "Invoke-Command kullanır, port 5985. Önce bunu dene.": "Uses Invoke-Command, port 5985. Try this first.",
+  "WinRM kapalıyken aynı işi DCOM ve Windows'un kendi uzak araçlarıyla yapar, çoğu için port 135 yeter. Karşılığı olmayan komut WinRM ile kalır ve altında yazar.": "Does the same job over DCOM and Windows' own remote tools when WinRM is closed; port 135 is enough for most. A command without an equivalent stays on WinRM and says so.",
+  "Komutu uzak PC'de süreç olarak başlatır, çıktısını C$ paylaşımından okur (port 135 ve 445). Güvenlik yazılımı bunu saldırı sayabilir: önce güvenlik ekibinden onay al. Tek PC içindir.": "Starts the command as a process on the remote PC and reads its output from the C$ share (ports 135 and 445). Security software may treat this as an attack: get approval from the security team first. For one PC only.",
+  "Bu komutun WinRM'siz karşılığı yok, WinRM ile duruyor.": "This command has no equivalent without WinRM, it stays on WinRM.", "Önce güvenlik ekibinden onay al: güvenlik yazılımı bunu saldırı sayabilir.": "Get approval from the security team first: security software may treat this as an attack.",
+  "Kimliği pencereden alır: PowerShell'i admin hesabınla aç.": "Uses the credential of the window: open PowerShell with your admin account.",
   "Kategoriler": "Categories", "Sık gelen çağrılar": "Common tickets", "Kabuk": "Shell", "Hepsi": "All", "Komut ekle": "Add command", "Komutu düzenle": "Edit command",
   "Başlık": "Title", "Kategori": "Category", "Çalıştığı yer": "Runs on", "Hedef PC": "Target PC", "Kendi sunucum": "My own server", "Kullanıcının oturumu": "The user's session", "Komut": "Command",
   "Üstteki alanlardan dolması için": "To fill in from the fields at the top, you can write", "yazabilirsin. Şifre kaydetme.": ". Do not save passwords.", "Açıklama": "Description", "Not": "Note",
@@ -409,7 +419,7 @@ export function uygula() {
   for (const k of KOMUTLAR) {
     const [t, d = "", n = "", e = ""] = KOMUT[k.id] || [];
     if (!t) continue;
-    Object.assign(k, { t, d, n, e: [e, k.e].filter(Boolean).join(" "), c: kodCevir(k.c) }, k.u && { u: kodCevir(k.u) });
+    Object.assign(k, { t, d, n, e: [e, k.e].filter(Boolean).join(" "), c: kodCevir(k.c) }, k.u && { u: kodCevir(k.u) }, k.m && { m: kodCevir(k.m) });
   }
   for (const k of KATEGORI) k[1] = KAT[k[0]];
   for (const c of CAGRI) c[1] = CAGRILAR[c[0]];
