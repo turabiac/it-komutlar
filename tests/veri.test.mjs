@@ -1,6 +1,7 @@
 // Komut verisinin tutarlılığı ve arama: node --test tests/
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
 import { KOMUTLAR, KATEGORI, CAGRI, DEGISKEN } from "../site/komutlar.js";
 import { WINRMSIZ } from "../site/winrmsiz.js";
 import { yerler, hazirla, sade, dizinle, puan } from "../site/cekirdek.js";
@@ -67,10 +68,15 @@ test("arama beklenen komutu üste getirir", () => {
 });
 
 test("herkese açık dosyalarda e-posta, gerçek IP ya da domain yok", async () => {
-  const { readFileSync, readdirSync } = await import("node:fs");
   const kok = new URL("../site/", import.meta.url);
   for (const ad of readdirSync(kok)) {
-    const m = readFileSync(new URL(ad, kok), "utf8");
+    // Tek istisna: paylaşım kartının görseli tam adres ister. Görselin kendisi metin değil, gözle bakılır.
+    const m = readFileSync(new URL(ad, kok), "utf8").replace('content="https://it.turabidenizturgut.xyz/onizleme.png"', "");
     assert.doesNotMatch(m, /[\w.]+@[\w-]+\.\w{2,}|192\.168\.\d+\.\d+|turabi/i, ad);
   }
+});
+test("paylaşım kartındaki komut sayısı ve görsel güncel", () => {
+  const html = readFileSync(new URL("../site/index.html", import.meta.url), "utf8"), png = readFileSync(new URL("../site/onizleme.png", import.meta.url));
+  for (const ad of ['name="description"', 'property="og:description"']) assert.equal(html.match(new RegExp(ad + ' content="(\\d+) '))?.[1], String(KOMUTLAR.length), ad);
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1200, 630]);
 });

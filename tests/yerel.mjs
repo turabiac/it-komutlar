@@ -14,7 +14,7 @@ const token = g + "." + b(new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-
 const db = new DatabaseSync(":memory:");
 db.exec(readFileSync(new URL("../schema.sql", import.meta.url), "utf8"));
 const hazir = (q, p = []) => ({ bind: (...a) => hazir(q, a), first: async () => db.prepare(q).get(...p) ?? null, run: async () => ({ meta: { changes: Number(db.prepare(q).run(...p).changes) } }) });
-const TUR = { html: "text/html", js: "text/javascript", css: "text/css", svg: "image/svg+xml" };
+const TUR = { html: "text/html", js: "text/javascript", css: "text/css", svg: "image/svg+xml", png: "image/png" };
 const env = { TEAM_DOMAIN: "yerel", POLICY_AUD: "a", ALLOWED_EMAIL: "yerel@example.com", DB: { prepare: hazir } };
 const basliklar = Object.fromEntries(readFileSync(new URL("_headers", site), "utf8").split("\n").filter(x => /^ {2}\S/.test(x)).map(x => x.trim().split(/: (.*)/s).slice(0, 2)));
 delete basliklar["Strict-Transport-Security"];
