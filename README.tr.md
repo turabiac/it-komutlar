@@ -35,3 +35,7 @@ Kilitli olan yalnızca `/hesap/*`. Açık bırakma: oraya yazabilen biri, sahibi
 `site/` altındaki dosyalara gerçek sunucu, domain ya da kişi adı yazma: o dosyalar herkese açık.
 
 workers.dev ve önizleme adresleri kapalı. wrangler girişi bu PC'deki diğer projelerle ortak: `wrangler logout` yapma.
+
+## Lisans
+
+[MIT](LICENSE)

@@ -48,3 +48,7 @@ Vanilla JavaScript modules without a build step or runtime dependencies, on a Cl
 `tests/powershell.ps1` checks the syntax and parameter names of every command in Windows PowerShell 5.1 and PowerShell 7 without running them.
 
 Commands that change something are marked. Read a command before you run it, and try it on one PC first.
+
+## License
+
+[MIT](LICENSE)
