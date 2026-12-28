@@ -1,7 +1,7 @@
 import { KOMUTLAR, KATEGORI, CAGRI, DEGISKEN, GENEL } from "./komutlar.js";
 import { IS, HIZLI, SABLON, komuttanIs, mesaj } from "./mesaj.js";
 import { dil, dilSec, T } from "./dil.js";
-import { yerler, hazirla, sade, dizinle, puan, bicimler } from "./cekirdek.js";
+import { yerler, hazirla, bosAlanlar, birlestir, sade, dizinle, puan, bicimler } from "./cekirdek.js";
 
 const $ = id => document.getElementById(id);
 const KAT = Object.fromEntries(KATEGORI);
@@ -72,21 +72,35 @@ function esitHata(e) {
   else esitYaz(T("Eşitlenemedi, bu cihazda duruyor"));
 }
 function cikis(emin) {
-  if (bekleyen && !emin) return bildir(T("Son değişikliğin henüz eşitlenmedi. Çıkarsan kaybolur."), T("Yine de çık"), () => cikis(true));
-  for (const k of ["hesap", "hesap.durum", "bekleyen"]) yerel.sil(k);
+  if (bekliyor() && !emin) return bildir(T("Son değişikliğin henüz eşitlenmedi. Çıkarsan kaybolur."), T("Yine de çık"), () => cikis(true));
+  for (const k of ["hesap", "hesap.durum", "hesap.taban", "bekleyen"]) yerel.sil(k);
   talepYaz(talep.adim.filter(a => !a.ad));   // eklediğin komutların adı da hesabındır
   location.href = "/cdn-cgi/access/logout";
 }
 
-let bekleyen = yerel.oku("bekleyen", false), sira = Promise.resolve();
-function al(y) { rev = y.rev; durum = { fav: y.veri.fav || [], own: y.veri.own || [] }; yerel.yaz("hesap.durum", durum); }
+// Sunucuda olduğu bilinen son hâl; durum ondan farklıysa yollanmamış değişiklik var. "bekleyen" önceki sürümün işareti: o kayıtta taban bilinmez.
+let taban = yerel.oku("hesap.taban", yerel.oku("bekleyen", false) ? BOSDURUM : durum), sira = Promise.resolve();
+const sakla = () => { yerel.yaz("hesap.durum", durum); yerel.yaz("hesap.taban", taban); };   // ikisi hep birlikte: yarısı başka sekmenin olursa silinmemiş kayıt silinmiş sayılır
+const bekliyor = () => JSON.stringify(durum) !== JSON.stringify(taban);
+function al(y) {
+  const sunucu = { fav: y.veri.fav || [], own: y.veri.own || [] };
+  durum = birlestir(taban, durum, sunucu); taban = sunucu; rev = y.rev;
+  sakla();
+}
+async function gonder() {   // başka cihaz araya girdiyse (çatışma) onun sürümüyle birleştirip yeniden yollar
+  for (let i = 0; bekliyor(); i++) {
+    if (i === 5) throw new Error("sunucu");
+    const veri = durum, y = await api("PUT", { rev, veri });
+    if (y.catisma) al(y); else { rev = y.rev; taban = veri; sakla(); }
+  }
+}
 
 async function yukle() {
   try {
     const y = await api("GET");
     if (!hesap) {   // yeni giriş: bu tarayıcıdaki favoriler ancak sorularak hesaba geçer
       const misafir = durum;
-      hesap = true; yerel.yaz("hesap", true);
+      hesap = true; yerel.yaz("hesap", true); taban = durum;
       const yeniFav = misafir.fav.filter(x => !(y.veri.fav || []).includes(x)), yeniOwn = misafir.own.filter(m => !(y.veri.own || []).some(o => o.id === m.id));
       const n = yeniFav.length + yeniOwn.length;
       if (n) bildir(T("Girişten önce bu tarayıcıda {0} kayıt vardı.", n), T("Hesabıma ekle"), () => degistir(d => {
@@ -94,44 +108,24 @@ async function yukle() {
         d.own = [...yeniOwn, ...d.own.filter(o => !yeniOwn.some(m => m.id === o.id))];
       }));
     }
-    if (bekleyen) {   // çevrimdışı yapılmış değişiklik: iki tarafı birleştir, hiçbir komut kaybolmasın
-      const buradaki = durum;
-      al(y);
-      durum = {
-        fav: [...new Set([...buradaki.fav, ...durum.fav])],
-        own: [...buradaki.own, ...durum.own.filter(o => !buradaki.own.some(b => b.id === o.id))],
-      };
-      const z = await api("PUT", { rev, veri: durum });
-      if (z.catisma) throw new Error("sunucu");
-      al({ rev: z.rev, veri: durum });
-      bekleyen = false; yerel.yaz("bekleyen", false);
-    } else al(y);
+    al(y);
+    await gonder();
     esitTamam();
     ciz();
   } catch (e) { esitHata(e); }
 }
 
-// Değişikliği hemen gösterir, sonra kaydeder. Başka cihaz araya girdiyse onun sürümüne yeniden uygular.
+// Değişikliği hemen gösterir, sonra kaydeder.
 function degistir(uygula) {
   durum = structuredClone(durum);
   uygula(durum);
-  yerel.yaz(hesap ? "hesap.durum" : "durum", durum);
-  if (!hesap) return ciz();
-  bekleyen = true; yerel.yaz("bekleyen", true);
+  if (hesap) sakla(); else yerel.yaz("durum", durum);
   ciz();
-  sira = sira.then(async () => {
+  if (hesap) sira = sira.then(async () => {
     if (rev === null) return yukle();
     esitYaz(T("Kaydediliyor…"));
     try {
-      let y = await api("PUT", { rev, veri: durum });
-      for (let i = 0; y.catisma && i < 4; i++) {
-        al(y); durum = structuredClone(durum); uygula(durum);
-        y = await api("PUT", { rev, veri: durum });
-      }
-      if (y.catisma) throw new Error("sunucu");
-      rev = y.rev;
-      yerel.yaz("hesap.durum", durum);
-      bekleyen = false; yerel.yaz("bekleyen", false);
+      await gonder();
       esitTamam();
       ciz();
     } catch (e) { esitHata(e); }
@@ -228,12 +222,21 @@ function kutu(k) {
       d.setAttribute("aria-pressed", String(h.yol === y));
       d.disabled = y !== "winrm" && hazirla(k, kip, {}, kimlik, y).yol !== y;
     }
-    uyari.textContent = !h.sarili ? "" : h.yol !== yol && h.yol === "winrm" ? T("Bu komutun WinRM'siz karşılığı yok, WinRM ile duruyor.")
+    uyari.textContent = !h.sarili ? "" : h.yol !== yol && h.yol === "winrm" ? T(kip === "uzak" ? "WinRM'siz karşılığı yok. WinRM kapalıysa yalnızca WMI süreci kalıyor." : "Bu komutun WinRM'siz karşılığı yok, WinRM ile duruyor.")
       : h.yol === "surec" ? T("Önce güvenlik ekibinden onay al: güvenlik yazılımı bunu saldırı sayabilir.")
       : h.pencere ? T("Kimliği pencereden alır: PowerShell'i admin hesabınla aç.") : "";
     renklendir(kod, h.metin, h.kabuk);
   };
-  dugme.addEventListener("click", () => { kopyala(metin, dugme, kod); if (!k.sabit) kullanildi(k); });
+  dugme.addEventListener("click", () => {
+    const bos = k.y === 2 ? bosAlanlar(k, kip, deger, kimlik, yol) : [];
+    if (bos.length) {
+      if (bos.some(ad => GENEL.includes(ad))) $("alanlar").open = true;
+      (kap.parentElement.querySelector(`.yer input[data-ad="${bos.find(ad => !GENEL.includes(ad))}"]`) || $("genel").querySelector(`input[data-ad="${bos[0]}"]`)).focus();
+      return bildir(T("Kopyalanmadı. Önce doldur: {0}", bos.map(ad => DEGISKEN[ad][0]).join(", ")));
+    }
+    kopyala(metin, dugme, kod);
+    if (!k.sabit) kullanildi(k);
+  });
   kap.yenile();
   return kap;
 }
@@ -423,11 +426,14 @@ $("s-sifir").addEventListener("click", () => { sablon = { ...SABLON }; yerel.sil
 
 // ---------- Kendi komutun
 let duzenlenen = null;
+const doluMu = alan => alan.setCustomValidity(alan.value.trim() ? "" : T("Boş bırakılamaz."));   // yalnız boşluk yazılırsa sunucu bütün kaydı reddeder
+for (const id of ["f-t", "f-c"]) $(id).addEventListener("input", e => doluMu(e.target));
 function formAc(k) {
   duzenlenen = k?.id || null;
   $("form-bas").textContent = T(k ? "Komutu düzenle" : "Komut ekle");
   $("f-t").value = k?.t || $("ara").value; $("f-s").value = k?.s || "ps"; $("f-k").value = k?.k || (KAT[gorunum] ? gorunum : "onarim");
   $("f-w").value = k?.w || "pc"; $("f-c").value = k?.c || ""; $("f-d").value = k?.d || ""; $("f-n").value = k?.n || "";
+  doluMu($("f-t")); doluMu($("f-c"));
   $("f-sil").hidden = !k;
   $("form").showModal();
 }
@@ -491,4 +497,4 @@ if (talep.adim.length && Date.now() - talep.zaman > 8 * 3600e3) bildir(T("Talep 
 // Hesaba yalnızca giriş yapılmışsa sorulur: ziyaretçinin tarayıcısı /hesap/* adresine hiç istek yollamaz.
 const donus = new URLSearchParams(location.search).has("giris");
 if (donus) history.replaceState(null, "", location.pathname + location.hash);
-if (hesap || donus) yukle(); else esitHata(new Error("misafir"));
+if (hesap || donus) sira = sira.then(yukle); else esitHata(new Error("misafir"));

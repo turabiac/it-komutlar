@@ -5,11 +5,11 @@ import { KOMUTLAR } from "../site/komutlar.js";
 import { ISLER, IS, HIZLI, komuttanIs, aciklama, mesaj } from "../site/mesaj.js";
 
 // Mesajda yeri olmayan komutlar: bağlantı kurma, bilgi okuma, hazırlık. Yeni komut ya bir işe bağlanır ya da buraya yazılır.
-const MESAJSIZ = new Set(`dism-wiminfo reagentc restore-points reboot-pending wu-packages portuser wifi-export
+const MESAJSIZ = new Set(`dism-wiminfo sfc-log reagentc restore-points reboot-pending wu-packages portuser wifi-export
   yol-bul winrm-dcom netonly cred wsman winrm-port enter icm session copyto copyfrom adminshare doublehop cim rdp shadow msra compmgmt msg winrm-status enable-psr wol
   bulk-ou bulk-sweep bulk-icm bulk-sessions bulk-copy bulk-system-clean ad-pc ad-stale rsat local-admins cmdkey gpresult gpresult-remote
-  quser profiles profilelist logon-history netuse apps app-find appx-list features netver assoc ost-size office-ver shadows hash
-  sysinfo serial driver-list driver-export ram monitors tpm svc-stopped tasks-failed evtx errcode bl-status bl-key-local bl-backup bl-suspend laps`.split(/\s+/));
+  time-status quser profiles profile-del profile-old profilelist logon-history netuse apps app-find winget-upgrade appx-list features netver assoc ost-size office-ver shadows hash
+  sysinfo serial driver-list driver-export ram monitors tpm svc-stopped tasks-failed evtx errcode bl-status bl-key-local bl-backup bl-suspend defender defender-hits laps`.split(/\s+/));
 const sec = (id, ad) => ({ is: id, s: ad ? IS.get(id).sonuc.findIndex(x => x[0] === ad) : null });
 
 test("her komut ya bir işe bağlı ya da bilerek mesajsız", () => {
@@ -21,6 +21,11 @@ test("her komut ya bir işe bağlı ya da bilerek mesajsız", () => {
 });
 test("bütün cümle parçaları -mış ile biter", () => {
   for (const [id, , notr, sonuc] of ISLER) for (const c of [notr, ...sonuc.map(s => s[1])]) for (const p of c.split(", ")) assert.match(p, /m[ıiuü]ş$/, id + ": " + p);
+});
+test("bakan ya da deneyen komut, yapılmış iş cümlesi yazmaz", () => {
+  const YAPAN = new Set(["klist", "run-rstrui", "run-mdsched", "outlook-profile"]);   // biletleri siler; ötekilerde işi açılan pencere yapar
+  for (const [id, , notr, , komut] of ISLER) for (const k of KOMUTLAR.filter(k => komut.includes(k.id) && k.k !== "kisayol" && !YAPAN.has(k.id) && (!k.y || /-WhatIf/.test(k.c))))
+    assert.match(notr, /(kontrol edil|incelen|araştırıl|taran|dene[mn])/, id + ": " + k.id);
 });
 test("örnek mesaj", () => {
   assert.equal(aciklama([sec("bios"), sec("sfc", "Sorun yok")]), "BIOS güncellemesi yapılmış, sistem dosyaları taranmış ve herhangi bir bozulma bulunmamıştır.");

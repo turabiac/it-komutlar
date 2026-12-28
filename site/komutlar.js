@@ -53,7 +53,7 @@ if ($LASTEXITCODE -eq 0) { sfc /scannow }`, d: "İkisini doğru sırayla çalı�
   { id: "chkdsk-fr", k: "onarim", s: "cmd", a: 1, y: 2, b: 1, t: "CHKDSK: açılışta onar", c: r`chkdsk C: /f /r`, u: r`Repair-Volume -DriveLetter C -OfflineScanAndFix`, d: "Sonraki açılışta dosya sistemini onarır, bozuk sektörleri arar.", n: "/r büyük HDD'de saatler sürebilir ve o sırada PC kullanılamaz. Disk fiziksel olarak ölüyorsa önce veriyi kurtar. Uzak kipte onay sorusu sorulamadığı için Repair-Volume karşılığı gelir; o yalnızca dosya sistemini onarır, sektör taramaz.", e: "disk hata bad sector" },
   { id: "reagentc", k: "onarim", s: "cmd", a: 1, t: "Kurtarma ortamı (WinRE) açık mı", c: r`reagentc /info`, d: "WinRE durumunu ve kurtarma bölümünün yerini gösterir.", e: "recovery winre kurtarma 0x80070643" },
   { id: "restore-points", k: "onarim", a: 1, w: "kul", t: "Geri yükleme noktaları", c: r`Get-ComputerRestorePoint | Select-Object SequenceNumber, Description, CreationTime`, d: "Sistem geri yükleme noktalarını listeler. Geri dönmek için Win+R: rstrui.", n: "Yalnızca Windows PowerShell 5.1'de var, PowerShell 7'de yok.", e: "sistem geri yukleme restore" },
-  { id: "inplace", k: "onarim", s: "cmd", a: 1, w: "kul", y: 2, b: 1, t: "Yerinde yükseltme ile Windows'u onar", c: r`{{ISO}}:\setup.exe /auto upgrade /dynamicupdate disable /eula accept`, d: "DISM ve SFC çözmediyse son çare: Windows dosyalarını yeniler, uygulamalar ve veriler kalır.", n: "Önce yedek al. ISO aynı dil ve sürümde olmalı, 20 GB kadar boş yer ister. /eula accept lisans koşullarını kabul eder.", e: "in-place upgrade repair install format atmadan" },
+  { id: "inplace", k: "onarim", s: "cmd", a: 1, w: "kul", y: 2, b: 1, t: "Yerinde yükseltme ile Windows'u onar", c: r`{{ISO}}:\setup.exe /auto upgrade /dynamicupdate disable /eula accept`, d: "DISM ve SFC çözmediyse son çare: Windows dosyalarını yeniler, uygulamalar ve veriler kalır.", n: "Önce yedek al. ISO aynı dil ve sürümde olmalı, 20 GB kadar boş yer ister. Hazırlık bitince PC kendisi yeniden başlar. /eula accept lisans koşullarını kabul eder.", e: "in-place upgrade repair install format atmadan" },
 
   // ---------- Windows Update
   { id: "hotfix", k: "guncelleme", t: "Son kurulan güncellemeler", c: r`Get-HotFix | Sort-Object InstalledOn -Descending | Select-Object -First 15 HotFixID, Description, InstalledOn`, d: "KB numarası ve kurulum tarihi.", e: "kb yama patch" },
@@ -80,7 +80,8 @@ Start-Service cryptsvc, bits, wuauserv`, d: "Servisleri durdurur, önbellek klas
   { id: "wu-remove", k: "guncelleme", a: 1, y: 2, b: 1, t: "Sorunlu güncellemeyi kaldır", c: r`Remove-WindowsPackage -Online -PackageName '{{PAKET}}' -NoRestart`, d: "Üstteki listeden aldığın paketi kaldırır. Uzaktan da çalışır.", e: "uninstall kb geri al" },
   { id: "wusa-remove", k: "guncelleme", s: "cmd", a: 1, w: "kul", y: 2, b: 1, t: "Güncellemeyi KB numarasıyla kaldır", c: r`wusa /uninstall /kb:{{KB}} /norestart`, d: "PC başındayken en kısa yol, onay penceresi açar.", n: "Toplu güncellemelerde \"gerekli\" diyerek reddederse üstteki paket yöntemini kullan. WinRM ile çalışmaz.", e: "wusa kb uninstall" },
   { id: "wu-msu", k: "guncelleme", a: 1, y: 1, b: 1, t: "Elle indirilen güncellemeyi kur (.msu / .cab)", c: r`Add-WindowsPackage -Online -PackagePath 'C:\Temp\{{DOSYA}}' -NoRestart`, d: "Microsoft Update Catalog'dan indirilen paketi kurar. wusa'nın aksine uzaktan da çalışır.", n: "Windows 11 .msu kabul eder. Windows 10'da .msu hata verirse içindeki .cab dosyasını çıkarıp onu ver.", e: "msu cab catalog offline" },
-  { id: "wu-log", k: "guncelleme", a: 1, t: "Windows Update günlüğünü oluştur", c: r`Get-WindowsUpdateLog -LogPath C:\Temp\WindowsUpdate.log`, d: "ETL izlerini okunur metne çevirir.", e: "log etl" },
+  { id: "wu-log", k: "guncelleme", a: 1, t: "Windows Update günlüğünü oluştur", c: r`New-Item C:\Temp -ItemType Directory -Force | Out-Null
+Get-WindowsUpdateLog -LogPath C:\Temp\WindowsUpdate.log`, d: "ETL izlerini okunur metne çevirir.", e: "log etl" },
 
   // ---------- Ağ
   { id: "ipconfig", k: "ag", s: "cmd", t: "IP, DNS ve DHCP bilgisi", c: r`ipconfig /all`, d: "169.254 ile başlayan adres, DHCP'den IP alınamadığını gösterir.", e: "ip adresi mac dhcp apipa 169.254" },
@@ -110,13 +111,12 @@ netsh int ip reset`, d: "VPN ya da güvenlik yazılımı kalıntısı ağ yığ�
   { id: "wifi-profiles", k: "ag", s: "cmd", t: "Kayıtlı Wi-Fi profilleri", c: r`netsh wlan show profiles`, d: "PC'nin bildiği ağlar.", e: "kablosuz ssid" },
   { id: "wifi-report", k: "ag", s: "cmd", a: 1, t: "Wi-Fi raporu", c: r`netsh wlan show wlanreport`, d: "Son üç günün bağlanma ve kopma nedenlerini HTML rapor yapar.", n: r`Dosya: C:\ProgramData\Microsoft\Windows\WlanReport\wlan-report-latest.html`, e: "kablosuz kopuyor" },
   { id: "wifi-delete", k: "ag", s: "cmd", a: 1, y: 1, t: "Wi-Fi profilini sil", c: r`netsh wlan delete profile name="{{SSID}}"`, d: "Şifresi değişen ağa bağlanamıyorsa profili unuttur.", n: "PC o ağ üzerinden bağlıysa uzaktan silme: bir daha ulaşamazsın.", e: "kablosuz unut forget" },
-  { id: "wifi-export", k: "ag", s: "cmd", a: 1, t: "Wi-Fi profilini dosyaya al", c: r`netsh wlan export profile name="{{SSID}}" folder=C:\Temp`, d: "Çalışan bir PC'den profili XML olarak çıkarır, diğer PC'lere dağıtmak için.", n: "Kurumsal (802.1X) profilde şifre yoktur, XML olduğu gibi başka PC'de çalışır. Ortak şifreli (PSK) ağda bu XML'deki anahtar yalnızca o PC'de çözülür.", e: "kablosuz ssid xml dagitim" },
+  { id: "wifi-export", k: "ag", s: "cmd", a: 1, t: "Wi-Fi profilini dosyaya al", c: r`mkdir C:\Temp 2>nul & netsh wlan export profile name="{{SSID}}" folder=C:\Temp`, u: r`New-Item C:\Temp -ItemType Directory -Force | Out-Null
+netsh wlan export profile name="{{SSID}}" folder=C:\Temp`, d: "Çalışan bir PC'den profili XML olarak çıkarır, diğer PC'lere dağıtmak için.", n: "Kurumsal (802.1X) profilde şifre yoktur, XML olduğu gibi başka PC'de çalışır. Ortak şifreli (PSK) ağda bu XML'deki anahtar yalnızca o PC'de çözülür.", e: "kablosuz ssid xml dagitim" },
   { id: "wifi-add", k: "ag", s: "cmd", a: 1, y: 1, t: "Wi-Fi profilini dosyadan ekle", c: r`netsh wlan add profile filename="C:\Temp\Wi-Fi-{{SSID}}.xml" user=all`, d: "Dışa aktarılan profili PC'deki tüm kullanıcılar için ekler.", e: "kablosuz ssid xml" },
   { id: "wifi-priority", k: "ag", s: "cmd", a: 1, y: 1, t: "Wi-Fi ağını ilk sıraya al", c: r`netsh wlan set profileorder name="{{SSID}}" interface="Wi-Fi" priority=1`, d: "İki ağ da kapsama alanındaysa önce buna bağlanır.", e: "kablosuz oncelik ssid gecis" },
   { id: "mtu", k: "ag", s: "cmd", t: "MTU testi", c: r`ping {{HEDEF}} -f -l 1472`, d: "\"Parçalanması gerekiyor\" derse sayıyı düşürerek dene. VPN'de bazı siteler açılıp bazıları açılmıyorsa.", e: "vpn mtu parcalama" },
-  { id: "pktmon", k: "ag", s: "cmd", a: 1, y: 1, w: "kul", t: "Paket yakalama (pktmon)", c: r`pktmon start --capture --file-name C:\Temp\ag.etl
-pktmon stop
-pktmon etl2pcap C:\Temp\ag.etl --out C:\Temp\ag.pcapng`, d: "Wireshark kurmadan trafik yakalar. İlk satırdan sonra sorunu tekrarla, sonra diğer ikisini çalıştır.", n: "Kayıt kullanıcının trafiğini içerir: haber ver, işin bitince sil.", e: "wireshark sniffer trafik" },
+  { id: "pktmon", k: "ag", s: "cmd", a: 1, y: 1, w: "kul", t: "Paket yakalama (pktmon)", c: r`mkdir C:\Temp 2>nul & pktmon start --capture --file-name C:\Temp\ag.etl & pause & pktmon stop & pktmon etl2pcap C:\Temp\ag.etl --out C:\Temp\ag.pcapng`, d: "Wireshark kurmadan trafik yakalar. Kayıt başlayınca sorunu tekrarla, sonra bir tuşa bas: kayıt durur ve Wireshark dosyasına çevrilir.", n: "Kayıt kullanıcının trafiğini içerir: haber ver, işin bitince sil.", e: "wireshark sniffer trafik" },
 
   // ---------- Uzak bağlantı
   { id: "cred", k: "uzak", w: "ben", t: "Admin kimliğini bir kez al", c: r`$cred = Get-Credential '{{DOMAIN}}\{{ADMIN}}'`, d: "Şifreyi bir kez sorar, pencere açık kaldıkça uzak komutlar $cred ile çalışır. Dosyaya yazmaz.", e: "credential sifre kimlik" },
@@ -143,11 +143,13 @@ foreach ($x in @(5985, 'WinRM'), @(135, 'DCOM'), @(445, 'C$'), @(3389, 'RDP')) {
   { id: "session", k: "uzak", w: "ben", t: "Kalıcı oturum aç", c: r`$s = New-PSSession -ComputerName {{PC}} -Credential $cred`, d: "Aynı PC'ye birkaç iş yapacaksan. Dosya kopyalamak için de bu gerekir.", n: "Bitince kapat: Remove-PSSession $s", e: "pssession" },
   { id: "copyto", k: "uzak", w: "ben", y: 1, t: "WinRM üzerinden dosya gönder", c: r`Invoke-Command -Session $s -ScriptBlock { New-Item C:\Temp -ItemType Directory -Force | Out-Null }
 Copy-Item 'C:\Temp\{{DOSYA}}' -Destination 'C:\Temp\' -ToSession $s`, d: "Paylaşım (445) kapalı olsa da WinRM açıksa çalışır. Klasör için -Recurse ekle.", n: "Büyük dosyada yavaştır. 445 açıksa C$ yolu daha hızlı.", e: "kopyala tosession" },
-  { id: "copyfrom", k: "uzak", w: "ben", t: "Uzak PC'den dosya al", c: r`Copy-Item 'C:\Temp\{{DOSYA}}' -Destination 'C:\Temp\' -FromSession $s`, d: "Günlük ya da rapor çekmek için.", e: "kopyala fromsession log" },
-  { id: "adminshare", k: "uzak", w: "ben", y: 1, t: "C$ yönetim paylaşımıyla dosya gönder", c: r`New-PSDrive -Name H -PSProvider FileSystem -Root '\\{{PC}}\C$' -Credential $cred | Out-Null
-New-Item 'H:\Temp' -ItemType Directory -Force | Out-Null
-Copy-Item 'C:\Temp\{{DOSYA}}' 'H:\Temp\'
-Remove-PSDrive H`, d: "Büyük dosyada en hızlı yol. Hedefte yerel admin olman ve 445'in açık olması gerekir.", e: "admin share kopyala c$" },
+  { id: "copyfrom", k: "uzak", w: "ben", t: "Uzak PC'den dosya al", c: r`New-Item C:\Temp -ItemType Directory -Force | Out-Null
+Copy-Item 'C:\Temp\{{DOSYA}}' -Destination 'C:\Temp\' -FromSession $s`, d: "Günlük ya da rapor çekmek için.", e: "kopyala fromsession log" },
+  { id: "adminshare", k: "uzak", w: "ben", y: 1, t: "C$ yönetim paylaşımıyla dosya gönder", c: r`if (New-PSDrive -Name HedefPC -PSProvider FileSystem -Root '\\{{PC}}\C$' -Credential $cred) {
+  New-Item 'HedefPC:\Temp' -ItemType Directory -Force | Out-Null
+  Copy-Item 'C:\Temp\{{DOSYA}}' 'HedefPC:\Temp\'
+  Remove-PSDrive HedefPC
+}`, d: "Büyük dosyada en hızlı yol. Hedefte yerel admin olman ve 445'in açık olması gerekir.", e: "admin share kopyala c$" },
   { id: "doublehop", k: "uzak", w: "ben", y: 1, t: "Uzak PC paylaşımdan kendisi çeksin", c: r`Invoke-Command -ComputerName {{PC}} -Credential $cred -ScriptBlock {
   New-Item C:\Temp -ItemType Directory -Force | Out-Null
   New-PSDrive -Name P -PSProvider FileSystem -Root '{{PAYLASIM}}' -Credential $using:cred | Out-Null
@@ -179,7 +181,8 @@ $udp.Close()`, d: "Wake-on-LAN paketi yollar. BIOS'ta ve ağ kartında açık ol
 
   // ---------- Toplu işlem
   { id: "bulk-ou", k: "toplu", w: "ben", t: "PC listesini AD'den çıkar", c: r`Get-ADComputer -Filter 'Enabled -eq $true' -SearchBase '{{OU}}' | Select-Object -ExpandProperty Name | Sort-Object | Set-Content '{{LISTE}}'`, d: "Bir OU'daki etkin PC'leri dosyaya yazar. Listeyi elle de yapabilirsin: her satıra bir PC adı.", e: "ou liste rsat" },
-  { id: "bulk-sweep", k: "toplu", w: "ben", t: "Listeyi yokla: kim açık, kimde WinRM var", c: r`$pcler = Get-Content '{{LISTE}}' | Where-Object { $_.Trim() }
+  { id: "bulk-sweep", k: "toplu", w: "ben", t: "Listeyi yokla: kim açık, kimde WinRM var", c: r`New-Item C:\Temp -ItemType Directory -Force | Out-Null
+$pcler = Get-Content '{{LISTE}}' | Where-Object { $_.Trim() }
 $durum = foreach ($pc in $pcler) {
   [pscustomobject]@{
     PC    = $pc
@@ -190,7 +193,8 @@ $durum = foreach ($pc in $pcler) {
 $durum | Export-Csv 'C:\Temp\durum.csv' -NoTypeInformation -Encoding UTF8
 $durum | Where-Object WinRM | Select-Object -ExpandProperty PC | Set-Content 'C:\Temp\hazir.txt'
 $durum`, d: "Dağıtımdan önce çalıştır. Ulaşılabilenleri hazir.txt dosyasına yazar, dağıtımı onunla yap.", e: "ping toplu envanter" },
-  { id: "bulk-icm", k: "toplu", w: "ben", t: "Hepsinde çalıştır, sonuç ve hataları ayır", c: r`$sonuc = Invoke-Command -ComputerName (Get-Content '{{LISTE}}') -Credential $cred -ThrottleLimit 32 -ErrorAction SilentlyContinue -ErrorVariable hatalar -ScriptBlock {
+  { id: "bulk-icm", k: "toplu", w: "ben", t: "Hepsinde çalıştır, sonuç ve hataları ayır", c: r`New-Item C:\Temp -ItemType Directory -Force | Out-Null
+$sonuc = Invoke-Command -ComputerName (Get-Content '{{LISTE}}') -Credential $cred -ThrottleLimit 32 -ErrorAction SilentlyContinue -ErrorVariable hatalar -ScriptBlock {
   $v = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
   [pscustomobject]@{ Surum = $v.DisplayVersion; Derleme = "$($v.CurrentBuild).$($v.UBR)" }
 }
@@ -209,12 +213,14 @@ foreach ($x in $s) { Copy-Item 'C:\Temp\{{DOSYA}}' 'C:\Temp\' -ToSession $x }`, 
   [pscustomobject]@{ Kod = $p.ExitCode }
 } | Select-Object PSComputerName, Kod`, d: "Sessiz kurulum anahtarı üreticiye göre değişir: /S, /silent, /quiet, /verysilent.", n: "Anahtar yanlışsa kurulum görünmeyen bir pencerede bekler ve komut dönmez. Önce kendi PC'nde dene.", e: "dagitim program bas silent" },
   { id: "bulk-script", k: "toplu", w: "ben", y: 1, t: "Betik dosyasını hepsinde çalıştır", c: r`Invoke-Command -ComputerName (Get-Content '{{LISTE}}') -Credential $cred -FilePath 'C:\Temp\{{BETIK}}'`, d: "Betik sende durur, kopyalamana gerek yok.", e: "ps1 filepath toplu" },
-  { id: "bulk-driver", k: "toplu", w: "ben", y: 1, t: "Sürücüyü hepsine kur", c: r`foreach ($x in $s) { Copy-Item 'C:\Temp\surucu' 'C:\Temp\' -Recurse -Force -ToSession $x }
+  { id: "bulk-driver", k: "toplu", w: "ben", y: 1, t: "Sürücüyü hepsine kur", c: r`Invoke-Command -Session $s -ScriptBlock { New-Item C:\Temp -ItemType Directory -Force | Out-Null }
+foreach ($x in $s) { Copy-Item 'C:\Temp\surucu' 'C:\Temp\' -Recurse -Force -ToSession $x }
 Invoke-Command -Session $s -ScriptBlock {
   $cikti = pnputil /add-driver 'C:\Temp\surucu\*.inf' /subdirs /install
   [pscustomobject]@{ Kod = $LASTEXITCODE; Son = $cikti | Select-Object -Last 1 }
 } | Select-Object PSComputerName, Kod, Son`, d: "Üreticinin .inf paketini surucu klasörüne aç, bu komut hepsine basar. RDP ile tek tek girmenin yerine.", n: "Wi-Fi sürücüsü kurulurken bağlantı kopabilir: oturum düşse de kurulum çoğunlukla tamamlanır, sürümü sonra sorgula. 0 tamam, 259 zaten güncel, 3010 yeniden başlatma ister.", e: "wifi surucu dagitim driver 75 pc inf" },
-  { id: "bulk-wifi", k: "toplu", w: "ben", y: 1, t: "Yeni Wi-Fi ağını hepsine ekle", c: r`foreach ($x in $s) { Copy-Item 'C:\Temp\Wi-Fi-{{SSID}}.xml' 'C:\Temp\wifi.xml' -ToSession $x }
+  { id: "bulk-wifi", k: "toplu", w: "ben", y: 1, t: "Yeni Wi-Fi ağını hepsine ekle", c: r`Invoke-Command -Session $s -ScriptBlock { New-Item C:\Temp -ItemType Directory -Force | Out-Null }
+foreach ($x in $s) { Copy-Item 'C:\Temp\Wi-Fi-{{SSID}}.xml' 'C:\Temp\wifi.xml' -ToSession $x }
 Invoke-Command -Session $s -ScriptBlock {
   netsh wlan add profile filename="C:\Temp\wifi.xml" user=all
   netsh wlan set profileorder name="{{SSID}}" interface="Wi-Fi" priority=1
@@ -225,8 +231,9 @@ $is.ChildJobs | Select-Object Location, State`, d: "Pencere boşta kalır. İkin
   { id: "bulk-system", k: "toplu", a: 1, y: 2, t: "Betiği SYSTEM olarak bir kez çalıştır", c: r`$is = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument '-NoProfile -ExecutionPolicy Bypass -File C:\Temp\{{BETIK}}'
 Register-ScheduledTask -TaskName 'BT-TekSefer' -Action $is -User 'SYSTEM' -RunLevel Highest -Force | Out-Null
 Start-ScheduledTask -TaskName 'BT-TekSefer'`, d: "WinRM oturumunda reddedilen işler için (ör. Windows Update kurulumu). Betiği önce PC'ye kopyala.", n: "Güvenlik yazılımı bunu saldırı davranışı sayabilir. Güvenlik ekibine haber verip kullan ve işin bitince görevi sil.", e: "scheduled task zamanlanmis gorev system windows update uzak" },
-  { id: "bulk-system-clean", k: "toplu", a: 1, y: 1, t: "SYSTEM görevinin sonucu ve temizliği", c: r`Get-ScheduledTaskInfo -TaskName 'BT-TekSefer' | Select-Object LastRunTime, LastTaskResult
-Unregister-ScheduledTask -TaskName 'BT-TekSefer' -Confirm:$false`, d: "LastTaskResult 0 ise tamam. 267009 hâlâ çalışıyor demektir; o zaman ikinci satırı bekle.", e: "scheduled task sil" },
+  { id: "bulk-system-clean", k: "toplu", a: 1, y: 1, t: "SYSTEM görevinin sonucu ve temizliği", c: r`$gorev = Get-ScheduledTaskInfo -TaskName 'BT-TekSefer'
+$gorev | Select-Object LastRunTime, LastTaskResult
+if ($gorev.LastTaskResult -ne 267009) { Unregister-ScheduledTask -TaskName 'BT-TekSefer' -Confirm:$false }`, d: "LastTaskResult 0 ise tamam. 267009 hâlâ çalışıyor demektir: görev silinmez, bitince yeniden çalıştır.", e: "scheduled task sil" },
 
   // ---------- Active Directory
   { id: "ad-status", k: "ad", w: "ben", t: "Hesabın durumu: kilit, şifre, son giriş", c: r`Get-ADUser {{KULLANICI}} -Properties LockedOut, PasswordExpired, PasswordLastSet, LastBadPasswordAttempt, BadLogonCount, LastLogonDate, AccountExpirationDate |
@@ -264,8 +271,8 @@ Add-WindowsCapability -Online -Name 'Rsat.GroupPolicy.Management.Tools~~~~0.0.1.
   { id: "nltest-dc", k: "domain", s: "cmd", t: "PC hangi domain controller'ı buluyor", c: r`nltest /dsgetdc:{{FQDN}}`, d: "Hata verirse çoğunlukla DNS ayarı yanlıştır.", e: "dc logon server 1355" },
   { id: "gpupdate", k: "domain", s: "cmd", y: 1, t: "Grup ilkelerini yenile", c: r`gpupdate /force`, d: "Bazı ilkeler (yazılım, klasör yönlendirme) oturum ya da PC yeniden açılınca uygulanır.", e: "gpo politika" },
   { id: "invoke-gpupdate", k: "domain", w: "ben", y: 1, t: "Uzak PC'de ilkeleri yenile", c: r`Invoke-GPUpdate -Computer {{PC}} -RandomDelayInMinutes 0 -Force`, d: "Zamanlanmış görevle, oturum açmış kullanıcının ilkelerini de yeniler.", n: "RSAT Grup İlkesi modülü ister. Kullanıcının ekranında kısa bir pencere çıkabilir.", e: "gpo gpupdate uzak" },
-  { id: "gpresult", k: "domain", s: "cmd", a: 1, w: "kul", t: "Hangi GPO'lar uygulanmış (HTML)", c: r`gpresult /h C:\Temp\gpo.html /f & start C:\Temp\gpo.html`, d: "Uygulanan ve reddedilen ilkeleri sebebiyle gösterir.", n: "Yönetici olarak başka hesapla açarsan o hesabın raporu gelir. Kullanıcı ilkeleri için kullanıcının oturumunda çalıştır.", e: "gpo rapor politika" },
-  { id: "gpresult-remote", k: "domain", s: "cmd", w: "ben", t: "Uzak PC'nin GPO raporu", c: r`gpresult /s {{PC}} /user {{DOMAIN}}\{{KULLANICI}} /h C:\Temp\gpo.html /f`, d: "Kullanıcı o PC'de en az bir kez oturum açmış olmalı.", e: "gpo rapor uzak rsop" },
+  { id: "gpresult", k: "domain", s: "cmd", a: 1, w: "kul", t: "Hangi GPO'lar uygulanmış (HTML)", c: r`mkdir C:\Temp 2>nul & gpresult /h C:\Temp\gpo.html /f & start C:\Temp\gpo.html`, d: "Uygulanan ve reddedilen ilkeleri sebebiyle gösterir.", n: "Yönetici olarak başka hesapla açarsan o hesabın raporu gelir. Kullanıcı ilkeleri için kullanıcının oturumunda çalıştır.", e: "gpo rapor politika" },
+  { id: "gpresult-remote", k: "domain", s: "cmd", w: "ben", t: "Uzak PC'nin GPO raporu", c: r`mkdir C:\Temp 2>nul & gpresult /s {{PC}} /user {{DOMAIN}}\{{KULLANICI}} /h C:\Temp\gpo.html /f`, d: "Kullanıcı o PC'de en az bir kez oturum açmış olmalı.", e: "gpo rapor uzak rsop" },
   { id: "gpo-pol", k: "domain", a: 1, y: 1, t: "Bozuk yerel ilke dosyasını yenile", c: r`Rename-Item "$env:windir\System32\GroupPolicy\Machine\Registry.pol" "Registry.pol.$(Get-Date -Format yyyyMMddHHmm)"
 gpupdate /force`, d: "gpupdate \"kayıt defteri tabanlı ilke ayarları uygulanamadı\" diyorsa. Domain ilkeleri yeniden iner.", n: "gpedit ile elle yapılmış yerel ayarlar da sıfırlanır.", e: "registry.pol 1096 gpupdate hata" },
   { id: "time-status", k: "domain", s: "cmd", a: 1, t: "Saat nereden alınıyor", c: r`w32tm /query /status`, d: "Source satırında domain controller görünmeli. \"Local CMOS Clock\" ise eşitlenmiyordur.", e: "saat zaman ntp yanlis" },
@@ -273,7 +280,7 @@ gpupdate /force`, d: "gpupdate \"kayıt defteri tabanlı ilke ayarları uygulana
   { id: "klist", k: "domain", s: "cmd", w: "kul", t: "Kerberos biletlerini yenile", c: r`klist purge`, d: "Grup üyeliği değişince ya da paylaşım hatasında biletleri düşürür, yenisi alınır. Görmek için: klist", e: "kerberos ticket" },
   { id: "klist-pc", k: "domain", s: "cmd", a: 1, y: 1, t: "Bilgisayar hesabının biletlerini yenile", c: r`klist -li 0x3e7 purge`, d: "PC bir AD grubuna eklendiyse yeniden başlatmadan geçerli olması için. Ardından gpupdate /force.", e: "kerberos computer group" },
   { id: "dsreg", k: "domain", s: "cmd", w: "kul", t: "Entra ID / domain katılım durumu", c: r`dsregcmd /status`, d: "AzureAdJoined, DomainJoined ve SSO için AzureAdPrt satırlarına bak. PRT NO ise Office sürekli şifre sorar.", e: "azure ad entra hybrid prt sso sifre soruyor" },
-  { id: "join", k: "domain", a: 1, w: "kul", y: 2, b: 1, t: "Domain'e al", c: r`Add-Computer -DomainName {{FQDN}} -OUPath '{{OU}}' -Credential (Get-Credential '{{DOMAIN}}\{{ADMIN}}') -Restart`, d: "Doğrudan doğru OU'ya ekler, ilk açılışta ilkeleri alır.", e: "domain katil ekle join" },
+  { id: "join", k: "domain", a: 1, w: "kul", y: 2, b: 1, t: "Domain'e al", c: r`Add-Computer -DomainName {{FQDN}} -OUPath '{{OU}}' -Credential (Get-Credential '{{DOMAIN}}\{{ADMIN}}') -Restart`, d: "Doğrudan doğru OU'ya ekler, ilk açılışta ilkeleri alır.", n: "PC hemen yeniden başlar, kaydedilmemiş işler gider.", e: "domain katil ekle join" },
   { id: "rename", k: "domain", w: "ben", y: 2, b: 1, t: "Bilgisayar adını değiştir", c: r`Rename-Computer -ComputerName {{PC}} -NewName {{YENIAD}} -DomainCredential $cred -Force -Restart`, d: "AD kaydını da değiştirir ve PC'yi hemen yeniden başlatır.", e: "isim ad degistir" },
 
   // ---------- Oturum ve profil
@@ -334,7 +341,7 @@ Get-ItemProperty $yol -ErrorAction SilentlyContinue | Where-Object DisplayName -
   { id: "features", k: "yazilim", s: "cmd", a: 1, t: "Windows özelliklerini listele", c: r`DISM /Online /Get-Features /Format:Table`, d: "Açık ve kapalı özellikler.", e: "optional features hyper-v smb1" },
   { id: "netver", k: "yazilim", t: "Yüklü .NET Framework 4 sürümü", c: r`(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full').Release`, d: "528040 ve üstü 4.8, 533320 ve üstü 4.8.1.", e: "dotnet framework surum" },
   { id: "startup", k: "yazilim", t: "Açılışta çalışan programlar", c: r`Get-CimInstance Win32_StartupCommand | Select-Object Name, Command, Location, User`, d: "Yavaş açılan PC'de fazlalıkları bulmak için.", e: "baslangic startup yavas acilis" },
-  { id: "assoc", k: "yazilim", s: "cmd", a: 1, t: "Varsayılan uygulama eşleşmelerini dışa aktar", c: r`DISM /Online /Export-DefaultAppAssociations:C:\Temp\varsayilan.xml`, d: "PDF, tarayıcı gibi varsayılanları GPO ile dağıtmak için XML üretir.", n: "Oturumu açık kullanıcının ayarını alır. PC'nin başında çalıştır.", w: "kul", e: "pdf varsayilan tarayici" },
+  { id: "assoc", k: "yazilim", s: "cmd", a: 1, t: "Varsayılan uygulama eşleşmelerini dışa aktar", c: r`mkdir C:\Temp 2>nul & DISM /Online /Export-DefaultAppAssociations:C:\Temp\varsayilan.xml`, d: "PDF, tarayıcı gibi varsayılanları GPO ile dağıtmak için XML üretir.", n: "Oturumu açık kullanıcının ayarını alır. PC'nin başında çalıştır.", w: "kul", e: "pdf varsayilan tarayici" },
 
   // ---------- Office
   { id: "outlook-safe", k: "office", s: "run", w: "kul", t: "Outlook'u güvenli kipte aç", c: r`outlook.exe /safe`, d: "Açılıyorsa sorun bir eklentidedir: Dosya > Seçenekler > Eklentiler.", e: "outlook acilmiyor eklenti addin" },
@@ -343,14 +350,14 @@ Get-ItemProperty $yol -ErrorAction SilentlyContinue | Where-Object DisplayName -
   { id: "ost-size", k: "office", a: 1, t: "OST dosyalarının boyutu", c: r`Get-ChildItem 'C:\Users\*\AppData\Local\Microsoft\Outlook\*.ost' -Force -ErrorAction SilentlyContinue | Select-Object FullName, @{n='GB';e={[math]::Round($_.Length / 1GB, 1)}}, LastWriteTime`, d: "50 GB sınırına yaklaşan OST, Outlook'u yavaşlatır ve eşitlemeyi durdurur.", e: "outlook yavas disk dolu ost" },
   { id: "ost-rename", k: "office", w: "kul", y: 2, t: "OST'yi yeniden oluştur", c: r`Stop-Process -Name OUTLOOK -Force -ErrorAction SilentlyContinue
 Start-Sleep -Seconds 3
-Get-ChildItem "$env:LOCALAPPDATA\Microsoft\Outlook\*.ost" | Rename-Item -NewName { $_.Name + '.eski' }`, d: "Outlook açılınca posta kutusunu sunucudan yeniden indirir.", n: "Yalnızca Exchange / Microsoft 365 hesabında. Sunucuya gitmemiş öğeler (Giden Kutusu, \"yalnızca bu bilgisayar\" klasörleri) eski dosyada kalır, önce kontrol et. PST'ye dokunmaz.", e: "outlook esitlenmiyor bozuk ost" },
+Get-ChildItem "$env:LOCALAPPDATA\Microsoft\Outlook\*.ost" | Rename-Item -NewName { $_.Name + '.eski' }`, d: "Outlook açılınca posta kutusunu sunucudan yeniden indirir.", n: "Outlook'u kaydetmeden kapatır, açık taslak gider. Yalnızca Exchange / Microsoft 365 hesabında. Sunucuya gitmemiş öğeler (Giden Kutusu, \"yalnızca bu bilgisayar\" klasörleri) eski dosyada kalır, önce kontrol et. PST'ye dokunmaz.", e: "outlook esitlenmiyor bozuk ost" },
   { id: "office-ver", k: "office", t: "Office sürümü ve kanalı", c: r`Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Office\ClickToRun\Configuration' | Select-Object VersionToReport, Platform, ProductReleaseIds, UpdateChannel`, d: "32 bit mi 64 bit mi, hangi ürün kurulu.", e: "office 365 surum x64 x86" },
   { id: "office-update", k: "office", s: "cmd", w: "kul", y: 1, t: "Office'i güncelle", c: r`"%CommonProgramFiles%\microsoft shared\ClickToRun\OfficeC2RClient.exe" /update user`, d: "Güncelleme penceresini açar. Kullanıcı açık belgelerini kaydetsin.", e: "office 365 guncelle" },
   { id: "office-repair", k: "office", s: "run", w: "kul", a: 1, y: 1, t: "Office onarımını aç", c: r`appwiz.cpl`, d: "Microsoft 365'i seç > Değiştir > Hızlı Onarım. Çözmezse Çevrimiçi Onarım, o Office'i yeniden indirir.", e: "office tamir repair excel word acilmiyor" },
-  { id: "office-lic", k: "office", t: "Microsoft 365 lisans durumu", w: "kul", c: r`& "$env:ProgramFiles\Microsoft Office\root\Office16\vNextDiag.ps1" -action list`, d: "Office'in hangi hesapla etkinleştiğini gösterir. 32 bit Office'te klasör Program Files (x86).", e: "aktivasyon lisans etkinlestirme" },
+  { id: "office-lic", k: "office", t: "Microsoft 365 lisans durumu", w: "kul", c: r`powershell -NoProfile -ExecutionPolicy Bypass -File "$env:ProgramFiles\Microsoft Office\root\Office16\vNextDiag.ps1" -action list`, d: "Office'in hangi hesapla etkinleştiğini gösterir. 32 bit Office'te klasör Program Files (x86).", e: "aktivasyon lisans etkinlestirme" },
   { id: "teams-cache", k: "office", w: "kul", y: 1, t: "Yeni Teams önbelleğini temizle", c: r`Stop-Process -Name ms-teams -Force -ErrorAction SilentlyContinue
 Start-Sleep -Seconds 3
-Remove-Item "$env:LOCALAPPDATA\Packages\MSTeams_8wekyb3d8bbwe\LocalCache\Microsoft\MSTeams\*" -Recurse -Force`, d: "Mesajlar gelmiyor, resimler açılmıyor ya da Teams donuyorsa. Mesajlar sunucudadır, silinmez.", n: "Kullanıcının eklediği özel toplantı arka planları silinir.", e: "teams cache donuyor beyaz ekran" },
+Remove-Item "$env:LOCALAPPDATA\Packages\MSTeams_8wekyb3d8bbwe\LocalCache\Microsoft\MSTeams\*" -Recurse -Force`, d: "Mesajlar gelmiyor, resimler açılmıyor ya da Teams donuyorsa. Mesajlar sunucudadır, silinmez.", n: "Teams'i zorla kapatır, toplantıdaysa düşer. Kullanıcının eklediği özel toplantı arka planları silinir.", e: "teams cache donuyor beyaz ekran" },
   { id: "onedrive-reset", k: "office", s: "cmd", w: "kul", y: 1, t: "OneDrive'ı sıfırla", c: r`"%localappdata%\Microsoft\OneDrive\onedrive.exe" /reset`, d: "Eşitleme takıldıysa. Dosyaları silmez, baştan tarar.", n: r`"Bulunamadı" derse: "C:\Program Files\Microsoft OneDrive\onedrive.exe" /reset. İki dakika içinde simgesi dönmezse OneDrive'ı elle aç.`, e: "onedrive esitlenmiyor sync" },
   { id: "scanpst", k: "office", s: "cmd", w: "kul", y: 1, t: "Bozuk PST'yi onar", c: r`"C:\Program Files\Microsoft Office\root\Office16\SCANPST.EXE"`, d: "Outlook'u kapat, PST'nin yedeğini al, sonra çalıştır. 32 bit Office'te Program Files (x86).", e: "pst outlook arsiv bozuk" },
 
@@ -365,7 +372,7 @@ Remove-Item "$env:LOCALAPPDATA\Packages\MSTeams_8wekyb3d8bbwe\LocalCache\Microso
   { id: "cleanmgr", k: "disk", s: "run", a: 1, w: "kul", y: 1, t: "Disk Temizleme", c: r`cleanmgr /d C: /lowdisk`, d: "Bütün kutular işaretli açılır. Eski Windows kurulumu (Windows.old) buradan silinir.", n: "\"İndirilenler\" kutusu işaretliyse kullanıcının dosyalarını siler, işaretini kaldır.", e: "disk dolu windows.old temizlik" },
   { id: "hiber-off", k: "disk", s: "cmd", a: 1, y: 1, t: "Hazırda bekletmeyi kapat, yer aç", c: r`powercfg /h off`, d: "RAM'in yarısına yakın yer açar, Hızlı Başlatma'yı da kapatır. Geri açmak için /h on.", n: "Dizüstünde pil bitince açık işler kaybolur.", e: "hiberfil.sys disk dolu hizli baslatma" },
   { id: "disk-health", k: "disk", a: 1, t: "Disk sağlığı", c: r`Get-PhysicalDisk | Select-Object FriendlyName, MediaType, HealthStatus, @{n='GB';e={[math]::Round($_.Size / 1GB)}}, @{n='Asinma';e={($_ | Get-StorageReliabilityCounter).Wear}}, @{n='Derece';e={($_ | Get-StorageReliabilityCounter).Temperature}}`, d: "HealthStatus Healthy değilse önce yedek al. Asinma SSD ömrünün kullanılan yüzdesidir.", e: "smart ssd hdd ariza yavas" },
-  { id: "robocopy", k: "disk", s: "cmd", w: "kul", y: 1, t: "Klasörü güvenle kopyala (robocopy)", c: r`robocopy "{{KAYNAK}}" "{{HEDEFYOL}}" /E /COPY:DAT /DCOPY:T /R:2 /W:5 /MT:16 /XJ /LOG:C:\Temp\kopya.log /TEE`, d: "Kesilirse aynı komutla kaldığı yerden sürer. PC değişiminde veri taşımak için.", n: "/MIR kullanma: hedefte fazla olan her şeyi siler. Çıkış kodu 0-7 başarılı, 8 ve üstü hata demektir. Önce sonuna /L ekleyip prova yapabilirsin.", e: "yedek tasima kopyala profil" },
+  { id: "robocopy", k: "disk", s: "cmd", w: "kul", y: 1, t: "Klasörü güvenle kopyala (robocopy)", c: r`mkdir C:\Temp 2>nul & robocopy "{{KAYNAK}}" "{{HEDEFYOL}}" /E /COPY:DAT /DCOPY:T /R:2 /W:5 /MT:16 /XJ /LOG:C:\Temp\kopya.log /TEE`, d: "Kesilirse aynı komutla kaldığı yerden sürer. PC değişiminde veri taşımak için.", n: "/MIR kullanma: hedefte fazla olan her şeyi siler. Çıkış kodu 0-7 başarılı, 8 ve üstü hata demektir. Önce sonuna /L ekleyip prova yapabilirsin.", e: "yedek tasima kopyala profil" },
   { id: "acl", k: "disk", s: "cmd", a: 1, t: "Klasör izinlerini göster", c: r`icacls "{{KLASOR}}"`, d: "(OI)(CI) alt dosya ve klasörlere geçer, F tam denetim, M değiştirme, RX okuma.", e: "ntfs yetki izin erisim engellendi" },
   { id: "acl-grant", k: "disk", s: "cmd", a: 1, y: 2, t: "Klasöre değiştirme izni ver", c: r`icacls "{{KLASOR}}" /grant "{{DOMAIN}}\{{KULLANICI}}:(OI)(CI)M"`, d: "Alt klasörlere kalıtımla geçer.", n: "Paylaşımlarda kişiye değil gruba izin ver. Önce yedekle: icacls klasör /save C:\\Temp\\acl.txt /T /C", e: "ntfs yetki izin" },
   { id: "openfiles", k: "disk", w: "ben", t: "Paylaşımdaki dosyayı kim açık tutuyor", c: r`Get-SmbOpenFile | Where-Object Path -like '*{{DOSYA}}*' | Select-Object FileId, ClientUserName, ClientComputerName, Path`, d: "Dosya sunucusunda çalıştır. \"Başka kullanıcı tarafından kilitli\" çağrısı için.", e: "excel kilitli salt okunur smb" },
@@ -403,7 +410,8 @@ pnputil /export-driver * C:\Temp\suruculer`, d: "Format öncesi ya da aynı mode
     SeriNo = -join [char[]]($_.SerialNumberID | Where-Object { $_ })
   }
 }`, d: "Masaya gitmeden demirbaş kaydı.", e: "ekran envanter demirbas" },
-  { id: "battery", k: "donanim", s: "cmd", a: 1, t: "Pil raporu", c: r`powercfg /batteryreport /output C:\Temp\pil.html`, d: "Tasarım kapasitesiyle bugünkü tam şarj kapasitesini karşılaştır. Yüzde 60'ın altı değişim adayıdır.", e: "batarya laptop sarj" },
+  { id: "battery", k: "donanim", s: "cmd", a: 1, t: "Pil raporu", c: r`mkdir C:\Temp 2>nul & powercfg /batteryreport /output C:\Temp\pil.html`, u: r`New-Item C:\Temp -ItemType Directory -Force | Out-Null
+powercfg /batteryreport /output C:\Temp\pil.html`, d: "Tasarım kapasitesiyle bugünkü tam şarj kapasitesini karşılaştır. Yüzde 60'ın altı değişim adayıdır.", e: "batarya laptop sarj" },
   { id: "wake", k: "donanim", s: "cmd", a: 1, t: "PC neden uyumuyor ya da uyanıyor", c: r`powercfg /requests & powercfg /lastwake`, u: r`powercfg /requests
 powercfg /lastwake`, d: "İlki uykuyu engelleyen programı, ikincisi son uyandıranı gösterir.", e: "uyku sleep guc" },
   { id: "audio", k: "donanim", a: 1, y: 1, t: "Ses servisini yeniden başlat", c: r`Restart-Service Audiosrv -Force`, d: "Ses birden kesildiyse. Çözmezse Win+R: mmsys.cpl ile varsayılan aygıta bak.", e: "ses yok hoparlor kulaklik" },
@@ -416,7 +424,7 @@ Get-CimInstance Win32_PerfFormattedData_PerfProc_Process | Where-Object { $_.Nam
   Select-Object -First 10 Name, IDProcess, @{n='CPU';e={[math]::Round($_.PercentProcessorTime / $cekirdek, 1)}}, @{n='RAM_MB';e={[math]::Round($_.WorkingSetPrivate / 1MB)}}`, d: "Görev Yöneticisi'ni açmadan anlık yüzde.", e: "yavas kasma fan cpu islemci" },
   { id: "ram-top", k: "surec", t: "Belleği en çok kullananlar", c: r`Get-Process | Group-Object Name | Select-Object Name, Count, @{n='RAM_MB';e={[math]::Round(($_.Group | Measure-Object WorkingSet64 -Sum).Sum / 1MB)}} | Sort-Object RAM_MB -Descending | Select-Object -First 15`, d: "Aynı programın bütün süreçlerini toplar (Chrome, Teams).", e: "yavas ram bellek" },
   { id: "uptime", k: "surec", t: "Ne zamandır açık", c: r`(Get-Date) - (Get-CimInstance Win32_OperatingSystem).LastBootUpTime | Select-Object Days, Hours, Minutes`, d: "\"Kapatıp açtım\" dese de günler görünebilir: Hızlı Başlatma yüzünden Kapat tam kapatmaz, Yeniden Başlat kapatır.", e: "acik kalma suresi hizli baslatma yavas" },
-  { id: "kill", k: "surec", s: "cmd", a: 1, y: 1, t: "Donan programı kapat", c: r`taskkill /f /im {{SUREC}}.exe`, d: "O adla çalışan hepsini kapatır.", n: "Kaydedilmemiş işler gider.", e: "yanit vermiyor dondu" },
+  { id: "kill", k: "surec", s: "cmd", a: 1, y: 2, t: "Donan programı kapat", c: r`taskkill /f /im {{SUREC}}.exe`, d: "O adla çalışan hepsini kapatır.", n: "Kaydedilmemiş işler gider.", e: "yanit vermiyor dondu" },
   { id: "svc-stopped", k: "surec", t: "Çalışması gereken ama durmuş servisler", c: r`Get-CimInstance Win32_Service -Filter "StartMode='Auto' AND State<>'Running'" | Select-Object Name, DisplayName, State, ExitCode`, d: "Birkaç tetiklemeli servisin durmuş görünmesi normaldir. ExitCode 0 değilse incele.", e: "servis durmus" },
   { id: "svc-restart", k: "surec", a: 1, y: 1, t: "Servisi yeniden başlat", c: r`Restart-Service '{{SERVIS}}' -Force -PassThru`, d: "Bağlı servisleri de yeniden başlatır.", e: "servis" },
   { id: "svc-stuck", k: "surec", a: 1, y: 2, t: "\"Durduruluyor\"da takılan servisi sonlandır", c: r`$id = (Get-CimInstance Win32_Service -Filter "Name='{{SERVIS}}'").ProcessId
@@ -440,7 +448,8 @@ Get-ChildItem "$env:windir\Minidump" -ErrorAction SilentlyContinue | Select-Obje
   { id: "diskerr", k: "olay", t: "Disk hataları", c: r`Get-WinEvent -FilterHashtable @{ LogName = 'System'; Level = 1, 2, 3; Id = 7, 51, 55, 98, 129, 153 } -MaxEvents 200 -ErrorAction SilentlyContinue | Where-Object ProviderName -match 'disk|ntfs|stor|nvme' | Select-Object TimeCreated, ProviderName, Id, LevelDisplayName, Message`, d: "7 bozuk sektör, 129 ve 153 gecikme ya da kablo, 55 bozuk dosya sistemi. Tekrarlıyorsa önce yedek.", e: "bad block ssd hdd ariza" },
   { id: "failedlogon", k: "olay", a: 1, t: "Başarısız oturum açmalar", c: r`Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 4625 } -MaxEvents 20 | Select-Object TimeCreated, @{n='Hesap';e={$_.Properties[5].Value}}, @{n='Tur';e={$_.Properties[10].Value}}, @{n='KaynakPC';e={$_.Properties[13].Value}}, @{n='IP';e={$_.Properties[19].Value}}`, d: "Tur 2 klavyeden, 3 ağdan, 7 kilit ekranından, 10 RDP'den.", e: "4625 yanlis sifre login failed kilitleniyor" },
   { id: "reliability", k: "olay", s: "run", w: "kul", t: "Güvenilirlik İzleyicisi", c: r`perfmon /rel`, d: "Çökme, güncelleme ve kurulumları gün gün gösterir. \"Dün çalışıyordu\" çağrısında ne değişmiş, burada.", e: "reliability monitor ne degisti" },
-  { id: "evtx", k: "olay", s: "cmd", a: 1, t: "Günlüğü dosyaya al", c: r`wevtutil epl System C:\Temp\system.evtx /ow:true`, d: "Üst ekibe ya da üreticiye göndermek için. System yerine Application da yazılır.", e: "export event log" },
+  { id: "evtx", k: "olay", s: "cmd", a: 1, t: "Günlüğü dosyaya al", c: r`mkdir C:\Temp 2>nul & wevtutil epl System C:\Temp\system.evtx /ow:true`, u: r`New-Item C:\Temp -ItemType Directory -Force | Out-Null
+wevtutil epl System C:\Temp\system.evtx /ow:true`, d: "Üst ekibe ya da üreticiye göndermek için. System yerine Application da yazılır.", e: "export event log" },
   { id: "errcode", k: "olay", s: "cmd", w: "ben", t: "Hata kodu ne demek", c: r`certutil -error {{KOD}}`, d: "0x80070005 gibi Windows kodlarının adını ve açıklamasını verir, internet istemez.", n: "Kısa ondalık kodlarda: net helpmsg 53", e: "hresult 0x hata kodu anlami" },
 
   // ---------- Güvenlik
