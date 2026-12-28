@@ -13,7 +13,7 @@ A searchable library of 283 CMD and PowerShell commands for service desk work, i
 - **Search by problem, not by syntax.** "print queue", "blue screen" or `0x800f081f` finds the right command. There are also ordered playbooks for common tickets.
 - **Fills in the command.** Type the PC, user and domain once and every command uses them.
 - **Runs anywhere.** One switch turns a local command into `Invoke-Command` for one remote PC or for a list of PCs.
-- **Works when WinRM does not.** On every remote command you can switch from WinRM to an equivalent over DCOM or the tool's own remote option. A command without an equivalent says so.
+- **Works when WinRM does not.** On every remote command you can switch from WinRM to an equivalent over DCOM or the tool's own remote option. A command without an equivalent says so. The third path, WMI process, runs any command as a process on the remote PC and reads the output from the `C$` share. Security software may treat it as an attack, so get approval from the security team first.
 - **Writes the ticket note.** Copied commands become steps, you pick the result, and the closing message is built from them. It never states a result you did not pick.
 - **Keeps data local.** PC names, user names and ticket notes stay in the browser.
 
@@ -48,3 +48,7 @@ Vanilla JavaScript modules without a build step or runtime dependencies, on a Cl
 `tests/powershell.ps1` checks the syntax and parameter names of every command in Windows PowerShell 5.1 and PowerShell 7 without running them.
 
 Commands that change something are marked. Read a command before you run it, and try it on one PC first.
+
+## License
+
+[MIT](LICENSE)

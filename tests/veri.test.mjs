@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { KOMUTLAR, KATEGORI, CAGRI, DEGISKEN } from "../site/komutlar.js";
 import { WINRMSIZ } from "../site/winrmsiz.js";
-import { yerler, hazirla, sade, dizinle, puan } from "../site/cekirdek.js";
+import { yerler, hazirla, bosAlanlar, birlestir, sade, dizinle, puan } from "../site/cekirdek.js";
 
 const KAT = Object.fromEntries(KATEGORI);
 test("kimlikler tek, kategoriler ve yer tutucular tanımlı", () => {
@@ -33,6 +33,7 @@ test("WinRM'siz karşılıklar: hedefi belli, WinRM'e uğramaz, yer tutucuları 
       const h = hazirla(k, kip, {}, true, "winrmsiz");
       assert.equal(h.yol, "winrmsiz", id);
       assert.doesNotMatch(h.metin, /Invoke-Command|PSSession|\{\{/, id);
+      if (/New-PSDrive/.test(h.metin)) assert.match(h.metin, /-Root "\\\\(PC01|\$pc)\\(C\$|\$\('C:\\Users'\.Replace\(':', '\$'\)\))" /, id);
       assert.ok(h.metin.includes(kip === "uzak" ? "PC01" : "pcler.txt"), id);
       assert.doesNotMatch(hazirla(k, kip, {}, false, "winrmsiz").metin, /\$cred/, id);
       if (kip === "uzak") assert.doesNotMatch(h.metin, /\$pc\b/, id);
@@ -59,6 +60,43 @@ test("bağlantı yolu: karşılığı olmayan WinRM'de kalır, süreç yolu yaln
   // Kendi komutunun içindeki -Credential $cred'e dokunulmaz.
   const benim = { c: "Get-X -Credential $cred" };
   for (const y of ["winrm", "surec"]) assert.equal(hazirla(benim, "uzak", {}, false, y).metin.split("$cred").length, 2, y);
+});
+test("açık işi kapatan ya da PC'yi yeniden başlatan komut bunu söyler", () => {
+  for (const k of KOMUTLAR.filter(k => /Restart-Computer|-Restart\b|setup\.exe \/auto|shutdown \/r|-Name (OUTLOOK|ms-teams) |taskkill (?!.*explorer)|^logoff/.test(k.c)))
+    assert.match([k.t, k.d, k.n].join(" "), /yeniden baş|kapatır|kaybolur/i, k.id);
+});
+test("C:\\Temp'e yazan komut klasörü önce oluşturur", () => {
+  const yazar = /(-LogPath |folder=|--file-name |\/h |Associations:|\/LOG:|\/output |epl System |Export-Csv '?|-Path '?)C:\\Temp|'C:\\Temp\\' (-FromSession|.*-ToSession)|'C:\\Temp\\[^']*' '?C:\\Temp\\/;
+  const acar = /mkdir C:\\Temp 2>nul &|New-Item C:\\Temp -ItemType Directory -Force/;
+  for (const k of KOMUTLAR) for (const c of [k.c, k.u, k.m]) if (c && yazar.test(c)) assert.ok(c.search(acar) >= 0 && c.search(acar) < c.search(yazar), k.id);
+});
+test("bağlanamayan paylaşım başka klasöre kopyalatmaz", () => {   // H: gibi tek harf ağ sürücüsü olabilir
+  const c = bul("adminshare").c;
+  assert.match(c, /^if \(New-PSDrive -Name \w{2,} /);
+  assert.doesNotMatch(c, /\b[A-Z]:\\(?!Temp)|'[ABD-Z]:/);
+});
+test("bekleme isteyen komut tek yapıştırmada bitmez, süren görev silinmez", () => {
+  assert.match(bul("pktmon").c, /start .* & pause & pktmon stop & /);
+  for (const c of [bul("bulk-system-clean").c, bul("bulk-system-clean").m]) assert.match(c, /if \(\$gorev\.LastTaskResult -ne 267009\) \{[^}]*Unregister/);
+});
+test("boş alan: yazılmayan yer tutucular söylenir", () => {
+  const k = bul("logoff");
+  assert.deepEqual(bosAlanlar(k, "uzak", {}, true, "winrm").sort(), ["OTURUM", "PC"]);
+  assert.deepEqual(bosAlanlar(k, "uzak", { PC: "PC07", OTURUM: " " }, true, "winrmsiz"), ["OTURUM"]);
+  assert.deepEqual(bosAlanlar(k, "yerel", { OTURUM: "3" }), []);
+  assert.deepEqual(bosAlanlar(k, "liste", { OTURUM: "3" }, true, "winrm"), ["LISTE"]);
+});
+test("eşitleme: iki cihazın değişikliği birleşir, silinen geri gelmez", () => {
+  const k = (id, t = id) => ({ id, t }), d = (own, fav = []) => ({ own, fav }), adlar = x => x.own.map(o => o.t).sort();
+  const taban = d([k("a"), k("b")], ["x", "y"]);
+  assert.deepEqual(birlestir(taban, taban, d([k("b")], ["y"])), d([k("b")], ["y"]));                         // yalnız orada değişti
+  assert.deepEqual(birlestir(taban, d([k("b")], ["y", "z"]), taban), d([k("b")], ["y", "z"]));               // yalnız burada değişti
+  assert.deepEqual(adlar(birlestir(taban, d([k("yeni"), k("a"), k("b", "b2")]), d([k("oteki"), k("b")]))), ["b2", "oteki", "yeni"]);
+  const iki = birlestir(taban, d([k("a", "burada"), k("b")]), d([k("a", "orada"), k("b")]));                 // aynı komut iki yerde düzenlendi
+  assert.deepEqual(adlar(iki), ["b", "burada", "orada"]);
+  assert.equal(new Set(iki.own.map(o => o.id)).size, 3);
+  assert.deepEqual(adlar(birlestir(taban, d([k("b")]), d([k("a", "orada"), k("b")]))), ["b", "orada"]);      // burada silindi, orada düzenlendi
+  assert.deepEqual(adlar(birlestir(taban, d([k("a", "burada"), k("b")]), d([k("b")]))), ["b", "burada"]);    // tersi
 });
 const ara = q => KOMUTLAR.map(k => [k.id, puan(dizinle(k, KAT[k.k]), sade(q).split(/\s+/))]).filter(x => x[1]).sort((a, b) => b[1] - a[1]).map(x => x[0]);
 test("arama beklenen komutu üste getirir", () => {

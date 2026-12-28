@@ -7,6 +7,13 @@ export const yerler = metin => [...new Set([...metin.matchAll(YER)].map(m => m[1
 
 export const doldur = (metin, deger) => metin.replace(YER, (_, ad) => deger[ad] || DEGISKEN[ad]?.[1] || ad);
 
+// Komuta giren ama doldurulmamış alanlar. "Dikkat" komutu bunlar doluncaya kadar kopyalanmaz: örnek değer (2, excel, C:\Users) her PC'de gerçektir.
+export function bosAlanlar(k, kip, deger, kimlik, yol) {
+  const bos = new Set();
+  hazirla(k, kip, new Proxy({}, { get: (_, ad) => { if (DEGISKEN[ad] && !deger[ad]?.trim()) bos.add(ad); } }), kimlik, yol);
+  return [...bos];
+}
+
 const KIMLIK = " -Credential $cred";
 const oturum = (hedef, kim) => `New-CimSession -ComputerName ${hedef}${kim} -SessionOption (New-CimSessionOption -Protocol Dcom)`;
 const girinti = (metin, n = 2) => metin.split("\n").map(s => " ".repeat(n) + s).join("\n");
@@ -52,6 +59,23 @@ ${govde}
   }
   Remove-CimSession $c
 }`;
+}
+
+// Eşitleme. taban: sunucuda olduğu bilinen son hâl. Bu cihazda taban'dan beri değişen, sunucudakinin üstüne uygulanır; gerisinde sunucu geçerlidir.
+// Hiçbir komut kaybolmaz: iki yerde de düzenlenen iki kayıt olarak durur, burada silinip orada düzenlenen kalır.
+export function birlestir(taban, yerel, sunucu) {
+  const yaz = d => new Map(d.own.map(k => [k.id, JSON.stringify(k)]));
+  const t = yaz(taban), y = yaz(yerel), s = yaz(sunucu);
+  const degisen = yerel.own.filter(k => y.get(k.id) !== t.get(k.id) && y.get(k.id) !== s.get(k.id));
+  const cakisan = k => s.has(k.id) && s.get(k.id) !== t.get(k.id);
+  return {
+    fav: [...sunucu.fav.filter(x => yerel.fav.includes(x) || !taban.fav.includes(x)), ...yerel.fav.filter(x => !taban.fav.includes(x) && !sunucu.fav.includes(x))],
+    own: [
+      ...degisen.filter(k => !s.has(k.id)),
+      ...degisen.filter(cakisan).map(k => ({ ...k, id: "own-" + crypto.randomUUID().slice(0, 13) })),
+      ...sunucu.own.filter(k => y.has(k.id) || !t.has(k.id) || cakisan(k)).map(k => cakisan(k) ? k : degisen.find(d => d.id === k.id) || k),
+    ],
+  };
 }
 
 // "Yazıcı" ile "yazici" aynı bulunur.

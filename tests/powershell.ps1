@@ -2,7 +2,7 @@
 param([Parameter(Mandatory)][string]$Dosya)
 $kayit = Get-Content $Dosya -Raw -Encoding UTF8 | ConvertFrom-Json
 $hata = 0; $yok = @{}; $bilgi = @{}
-$yerelde = 'New-CimSessionOption', 'Remove-CimSession', 'New-ScheduledTaskAction', 'Start-Sleep', 'Get-Date', 'New-PSDrive', 'Remove-PSDrive'
+$yerelde = 'New-CimSessionOption', 'Remove-CimSession', 'New-ScheduledTaskAction', 'Start-Sleep', 'Get-Date', 'New-PSDrive', 'Remove-PSDrive', 'New-Object'
 foreach ($k in $kayit) {
   $t = $null; $e = $null
   $agac = [System.Management.Automation.Language.Parser]::ParseInput($k.metin, [ref]$t, [ref]$e)

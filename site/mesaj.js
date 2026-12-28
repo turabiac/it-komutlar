@@ -13,7 +13,7 @@ export const ISLER = [
   is("sfc", "Sistem dosyası taraması (SFC)", "sistem dosyaları taranmış", [
     ["Sorun yok", "sistem dosyaları taranmış, herhangi bir bozulma bulunmamış"],
     ["Onarıldı", "sistem dosyaları taranmış, bulunan bozuk dosyalar onarılmış"],
-    ["Onarılamadı", "sistem dosyaları taranmış, bazı bozuk dosyaların onarılamadığı görülmüş"]], ["sfc", "sfc-log", "dism-sfc"]),
+    ["Onarılamadı", "sistem dosyaları taranmış, bazı bozuk dosyaların onarılamadığı görülmüş"]], ["sfc", "dism-sfc"]),
   is("dism", "Windows imaj onarımı (DISM)", "Windows sistem imajı kontrol edilmiş", [
     ["Sorun yok", "Windows sistem imajı kontrol edilmiş, herhangi bir bozulma bulunmamış"],
     ["Onarıldı", "Windows sistem imajındaki bozulmalar onarılmış"],
@@ -32,8 +32,8 @@ export const ISLER = [
   is("acikkalma", "Uzun süredir açık PC", "bilgisayarın açık kalma süresi kontrol edilmiş", [
     ["Uzun süredir açık", "bilgisayarın uzun süredir yeniden başlatılmadığı görülmüş, yeniden başlatma yapılmış"]], ["uptime"]),
   is("baslangic", "Başlangıç programları", "başlangıçta çalışan programlar kontrol edilmiş", [["Azaltıldı", "başlangıçta çalışan gereksiz programlar kapatılmış"]], ["startup"]),
-  is("program", "Donan program", "yanıt vermeyen program kapatılmış", null, ["kill"]),
-  is("servis", "Servis yeniden başlatma", "ilgili servis yeniden başlatılmış", null, ["svc-restart", "svc-auto", "svc-stuck"]),
+  is("program", "Donan program", "yanıt vermeyen program kapatılmış", null, ["kill", "svc-stuck"]),
+  is("servis", "Servis yeniden başlatma", "ilgili servis yeniden başlatılmış", null, ["svc-restart", "svc-auto"]),
   is("arayuz", "Masaüstü / Başlat menüsü", "Windows masaüstü arayüzü yeniden başlatılmış", null, ["explorer", "startmenu"]),
   is("olay", "Olay günlüğü incelemesi", "olay günlükleri incelenmiş", [
     ["Sorun yok", "olay günlükleri incelenmiş, kritik bir hata görülmemiş"],
@@ -41,10 +41,10 @@ export const ISLER = [
   // Disk
   is("diskalan", "Disk doluluğu", "disk doluluğu kontrol edilmiş", [
     ["Yeterli", "disk doluluğu kontrol edilmiş, boş alanın yeterli olduğu görülmüş"],
-    ["Dolu", "diskte boş alan kalmadığı görülmüş"]], ["disk-free", "disk-folders", "disk-files"]),
+    ["Dolu", "diskte boş alan kalmadığı görülmüş"]], ["disk-free", "disk-folders", "disk-files", "dism-analyze"]),
   is("temizlik", "Disk temizliği", "disk temizliği yapılmış", [
     ["Yer açıldı", "disk temizliği yapılmış, yeterli boş alan sağlanmış"],
-    ["Yetmedi", "disk temizliği yapılmış, boş alanın hâlâ yetersiz olduğu görülmüş"]], ["dism-analyze", "dism-cleanup", "dism-resetbase", "temp-clean", "cleanmgr", "hiber-off", "profile-old"]),
+    ["Yetmedi", "disk temizliği yapılmış, boş alanın hâlâ yetersiz olduğu görülmüş"]], ["dism-cleanup", "dism-resetbase", "temp-clean", "cleanmgr", "hiber-off"]),
   is("chkdsk", "Disk hata taraması", "disk hata taraması yapılmış", [
     ["Hata yok", "disk hata taraması yapılmış, herhangi bir hata bulunmamış"],
     ["Onarıldı", "disk hata taraması yapılmış, bulunan hatalar onarılmış"]], ["chkdsk-scan", "chkdsk-fr"]),
@@ -53,14 +53,14 @@ export const ISLER = [
     ["Arıza belirtisi", "diskin sağlık durumu kontrol edilmiş, arıza belirtileri tespit edilmiş"]], ["disk-health", "diskerr"]),
   is("bolum", "Disk bölümü genişletme", "disk bölümü genişletilmiş", [], ["extend"]),
   is("veri", "Veri taşıma / yedek", "kullanıcı verileri kopyalanmış", [["Doğrulandı", "kullanıcı verileri kopyalanmış, dosyaların eksiksiz aktarıldığı görülmüş"]], ["robocopy"]),
-  is("dosyakilit", "Kilitli dosya", "dosyayı açık tutan oturum tespit edilmiş", [["Kapatıldı", "dosyayı açık tutan oturum kapatılmış, dosyaya erişim sağlanmış"]], ["openfiles", "closefile"]),
+  is("dosyakilit", "Kilitli dosya", "dosyayı açık tutan oturum araştırılmış", [["Kapatıldı", "dosyayı açık tutan oturum kapatılmış, dosyaya erişim sağlanmış"]], ["openfiles", "closefile"]),
   // Ağ
   is("ag", "Ağ bağlantısı kontrolü", "ağ bağlantısı kontrol edilmiş", [
     ["Sorun yok", "ağ bağlantısı kontrol edilmiş, herhangi bir sorun görülmemiş"],
     ["Kesinti var", "ağ bağlantısı kontrol edilmiş, bağlantıda kesinti tespit edilmiş"]],
     ["ipconfig", "netip", "portcheck", "ping", "tracert", "pathping", "resolve", "nslookup", "dns-list", "adapters", "tcpconns", "hosts", "arp", "mtu", "pktmon", "wifi-state", "wifi-profiles", "wifi-report", "fw"]),
   is("ipdns", "IP ve DNS yenileme", "IP ve DNS ayarları yenilenmiş", "bağlantının sorunsuz çalıştığı görülmüş", ["ip-renew", "flushdns", "registerdns", "dns-reset"]),
-  is("agsifir", "Ağ ayarlarını sıfırlama", "ağ ayarları sıfırlanmış", "bağlantının sorunsuz çalıştığı görülmüş", ["winsock", "adapter-restart"]),
+  is("agsifir", "Ağ ayarlarını sıfırlama", "ağ ayarları sıfırlanmış", "bağlantının sorunsuz çalıştığı görülmüş", ["winsock"]),
   is("proxy", "Proxy ayarı", "proxy ayarları kontrol edilmiş", [
     ["Sorun yok", "proxy ayarları kontrol edilmiş, herhangi bir sorun görülmemiş"], ["Düzeltildi", "hatalı proxy ayarı düzeltilmiş"]], ["proxy-winhttp", "proxy-user"]),
   is("wifi", "Wi-Fi profili", "Wi-Fi ağ profili yenilenmiş", "ağa sorunsuz bağlanıldığı görülmüş", ["wifi-delete", "wifi-add", "wifi-priority", "bulk-wifi"]),
@@ -77,15 +77,17 @@ export const ISLER = [
     ["Sorun yok", "kullanıcının yetkileri kontrol edilmiş, herhangi bir eksik görülmemiş"], ["Eksik", "kullanıcının yetkisinin eksik olduğu görülmüş"]], ["ad-groups", "ad-compare", "whoami", "acl"]),
   is("yetki", "Yetki verme", "gerekli yetki tanımlanmış", "erişimin sağlandığı görülmüş", ["ad-addgroup", "acl-grant", "local-admin-add"]),
   is("hesapkapat", "Hesabı devre dışı bırakma", "kullanıcı hesabı devre dışı bırakılmış", [], ["ad-disable"]),
-  is("profil", "Kullanıcı profili", "kullanıcı profili yeniden oluşturulmuş", null, ["profile-del"]),
+  is("profil", "Kullanıcı profili", "kullanıcı profili yeniden oluşturulmuş"),
   is("oturum", "Takılı oturum", "takılı kalan oturum kapatılmış", null, ["logoff"]),
   // Domain
   is("domain", "Domain bağlantısı", "bilgisayarın domain bağlantısı kontrol edilmiş", [
     ["Sorun yok", "bilgisayarın domain bağlantısı kontrol edilmiş, herhangi bir sorun görülmemiş"], ["Onarıldı", "bilgisayarın domain bağlantısı onarılmış"]], ["trust-test", "trust-repair", "nltest-dc", "dsreg"]),
   is("join", "Domain'e alma", "bilgisayar domaine alınmış", [], ["join"]),
   is("ad", "Bilgisayar adı", "bilgisayar adı değiştirilmiş", [], ["rename"]),
-  is("gpo", "Grup ilkeleri", "grup ilkeleri güncellenmiş", null, ["gpupdate", "invoke-gpupdate", "gpo-pol", "klist", "klist-pc", "ad-move"]),
-  is("saat", "Sistem saati", "sistem saati eşitlenmiş", null, ["time-status", "time-sync"]),
+  is("gpo", "Grup ilkeleri", "grup ilkeleri güncellenmiş", null, ["gpupdate", "invoke-gpupdate", "gpo-pol"]),
+  is("kerberos", "Kerberos biletleri", "Kerberos biletleri yenilenmiş", "erişimin sağlandığı görülmüş", ["klist", "klist-pc"]),
+  is("ou", "Bilgisayarın OU'su", "bilgisayar Active Directory'de ilgili OU'ya taşınmış", [], ["ad-move"]),
+  is("saat", "Sistem saati", "sistem saati eşitlenmiş", null, ["time-sync"]),
   // Yazıcı
   is("yazicibak", "Yazıcı kontrolü", "yazıcı bağlantısı kontrol edilmiş", [
     ["Sorun yok", "yazıcı bağlantısı kontrol edilmiş, herhangi bir sorun görülmemiş"], ["Yanıt vermiyor", "yazıcının ağ üzerinden yanıt vermediği görülmüş"]], ["printers", "printer-port", "printer-test", "printer-log", "printer-drivers"]),
@@ -94,13 +96,15 @@ export const ISLER = [
   is("varsayilan", "Varsayılan yazıcı", "varsayılan yazıcı ayarlanmış", [], ["printer-default"]),
   is("yazicisil", "Yazıcı kaldırma", "kullanılmayan yazıcı kaldırılmış", [], ["printer-remove"]),
   // Yazılım, Office
-  is("kurulum", "Program kurulumu", "talep edilen program kurulmuş", "programın sorunsuz çalıştığı görülmüş", ["msi-install", "winget-install", "bulk-msi", "bulk-exe", "bulk-script", "bulk-system"]),
+  is("kurulum", "Program kurulumu", "talep edilen program kurulmuş", "programın sorunsuz çalıştığı görülmüş", ["msi-install", "winget-install", "bulk-msi", "bulk-exe"]),
+  is("betik", "Betik çalıştırma", "hazırlanan betik çalıştırılmış", null, ["bulk-script", "bulk-system"]),
   is("kaldirma", "Program kaldırma", "program kaldırılmış", [], ["msi-remove"]),
-  is("programguncel", "Program güncelleme", "program güncellenmiş", null, ["winget-upgrade"]),
+  is("programguncel", "Program güncelleme", "program güncellenmiş"),
   is("netfx", ".NET Framework 3.5", ".NET Framework 3.5 etkinleştirilmiş", "programın sorunsuz çalıştığı görülmüş", ["netfx3"]),
   is("uygulama", "Uygulama onarımı", "uygulama onarılmış", null, ["appx-reregister", "wsreset"]),
   is("outlook", "Outlook güvenli mod", "Outlook güvenli modda denenmiş", [["Eklenti kapatıldı", "soruna Outlook eklentisinin neden olduğu görülmüş, eklenti devre dışı bırakılmış"]], ["outlook-safe"]),
-  is("outlookprofil", "Outlook profili", "Outlook profili yeniden oluşturulmuş", "Outlook uygulamasının sorunsuz çalıştığı görülmüş", ["outlook-profile", "outlook-nav"]),
+  is("outlookprofil", "Outlook profili", "Outlook profili yeniden oluşturulmuş", "Outlook uygulamasının sorunsuz çalıştığı görülmüş", ["outlook-profile"]),
+  is("outlooknav", "Outlook gezinti bölmesi", "Outlook gezinti bölmesi sıfırlanmış", "Outlook uygulamasının sorunsuz çalıştığı görülmüş", ["outlook-nav"]),
   is("ost", "Outlook veri dosyası", "Outlook veri dosyası yeniden oluşturulmuş", "Outlook uygulamasının sorunsuz çalıştığı görülmüş", ["ost-rename"]),
   is("pst", "PST onarımı", "Outlook arşiv dosyası onarılmış", null, ["scanpst"]),
   is("office", "Office onarımı", "Office onarımı yapılmış", "Office uygulamalarının sorunsuz çalıştığı görülmüş", ["office-repair"]),
@@ -112,7 +116,7 @@ export const ISLER = [
   // Donanım, güvenlik
   is("aygit", "Aygıt kontrolü", "aygıtlar ve sürücüler kontrol edilmiş", [
     ["Sorun yok", "aygıtlar ve sürücüler kontrol edilmiş, herhangi bir sorun görülmemiş"], ["Sorunlu aygıt", "sorunlu aygıt tespit edilmiş"]], ["badpnp", "driver-ver", "run-devmgmt-msc"]),
-  is("aygitac", "Aygıtı yeniden başlatma", "aygıt yeniden başlatılmış", null, ["pnp-restart"]),
+  is("aygitac", "Aygıtı yeniden başlatma", "aygıt yeniden başlatılmış", null, ["pnp-restart", "adapter-restart"]),
   is("surucusil", "Sürücü kaldırma", "sorunlu sürücü kaldırılmış", null, ["driver-del"]),
   is("ses", "Ses servisi", "ses servisi yeniden başlatılmış", null, ["audio"]),
   is("bellek", "Bellek testi", "bellek testi yapılmış", [["Hata yok", "bellek testi yapılmış, herhangi bir hata bulunmamış"], ["Hatalı", "bellek testi yapılmış, bellekte arıza tespit edilmiş"]], ["run-mdsched"]),
@@ -120,8 +124,8 @@ export const ISLER = [
   is("guc", "Güç ve uyku ayarı", "güç ve uyku ayarları kontrol edilmiş", null, ["wake"]),
   is("donanim", "Donanım değişimi", "arızalı donanım değiştirilmiş"),
   is("kablo", "Kablo kontrolü", "kablo bağlantıları kontrol edilmiş", [["Sorun yok", "kablo bağlantıları kontrol edilmiş, herhangi bir sorun görülmemiş"], ["Değiştirildi", "arızalı kablo değiştirilmiş"]]),
-  is("bitlocker", "BitLocker anahtarı", "BitLocker kurtarma anahtarı kullanılarak bilgisayarın açılması sağlanmış", [], ["bl-key-ad"]),
-  is("virus", "Virüs taraması", "virüs taraması yapılmış", [["Temiz", "virüs taraması yapılmış, herhangi bir tehdit bulunmamış"], ["Temizlendi", "virüs taraması yapılmış, bulunan tehdit temizlenmiş"]], ["defender", "defender-scan", "defender-hits"]),
+  is("bitlocker", "BitLocker anahtarı", "BitLocker kurtarma anahtarı kontrol edilmiş", [["Açıldı", "BitLocker kurtarma anahtarı kullanılarak bilgisayarın açılması sağlanmış"]], ["bl-key-ad"]),
+  is("virus", "Virüs taraması", "virüs taraması yapılmış", [["Temiz", "virüs taraması yapılmış, herhangi bir tehdit bulunmamış"], ["Temizlendi", "virüs taraması yapılmış, bulunan tehdit temizlenmiş"]], ["defender-scan"]),
   is("sertifika", "Sertifika kontrolü", "sertifikalar kontrol edilmiş", [["Sorun yok", "sertifikalar kontrol edilmiş, herhangi bir sorun görülmemiş"], ["Süresi dolmuş", "süresi dolmuş sertifika tespit edilmiş"]], ["certs"]),
   // Kapanış
   is("test", "Kullanıcıyla test", "kullanıcı ile birlikte test edilmiş"),

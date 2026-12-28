@@ -1,7 +1,7 @@
 // WinRM kapalıyken aynı işi yapan karşılıklar. Anahtar komutun kimliği, değer ya metin ya da asıl komuttan türeten kural.
 //   $c     DCOM oturumu: hazirla() açar ve kapatır, bağlanamazsa içerideki hiçbir satır çalışmaz
 //   $pc    aracın kendi uzak parametresine giden bilgisayar adı ($c ile birlikte kullanılmaz, orada $c.ComputerName var)
-// DCOM oturumu -Confirm ve -WhatIf anahtarlarını reddeder (CimCmdlets dışındakilerde): onay istenmesin diye $ConfirmPreference kullan.
+// DCOM oturumu -Confirm ve -WhatIf anahtarlarını reddeder (CimCmdlets dışındakilerde): onay istenmesin diye $global:ConfirmPreference kullan, modül komutu yereldekini görmez.
 // "-Credential $cred" sayfadaki kutu kapatılınca metinden silinir. İkisi de yoksa araç, pencerenin kimliğiyle çalışır.
 // Burada olmayan komutun (sfc, DISM, netsh...) uzak karşılığı yoktur; sayfa bunu söyler.
 const r = String.raw;
@@ -13,11 +13,13 @@ const OLAY = c => c.replaceAll("Get-WinEvent ", () => "Get-WinEvent -ComputerNam
 // Defender cmdlet'leri PowerShell 7'de uyumluluk katmanından yüklenir ve DCOM oturumunu kabul etmez; sınıfları doğrudan sorulur.
 const DEFENDER = "-Namespace root/Microsoft/Windows/Defender -CimSession $c";
 // Paylaşım bağlanamazsa içerisi çalışmaz: önceki PC'den kalmış bir U: sürücüsü okunmasın.
-const dosya = govde => r`if (New-PSDrive -Name U -PSProvider FileSystem -Root "\\$pc\C$" -Credential $cred) {
+const dosya = (govde, kok = r`\C$`) => r`if (New-PSDrive -Name U -PSProvider FileSystem -Root "\\$pc${kok}" -Credential $cred) {
   ${govde}
   Remove-PSDrive U
 }`;
 const kayit = (yontem, anahtar, ad) => `Invoke-CimMethod -CimSession $c -Namespace root/default -ClassName StdRegProv -MethodName ${yontem} -Arguments @{ sSubKeyName = ${anahtar}; sValueName = ${ad} }`;
+const anahtarlar = anahtar => `(Invoke-CimMethod -CimSession $c -Namespace root/default -ClassName StdRegProv -MethodName EnumKey -Arguments @{ sSubKeyName = ${anahtar} }).sNames`;
+const KLASOR = r`\$('{{KLASOR}}'.Replace(':', '$'))`;   // C:\Users -> \C$\Users
 const servis = (ad, arada = "") => `$sv = Get-CimInstance Win32_Service -Filter "Name='${ad}'" -CimSession $c
 $dur = $sv | Invoke-CimMethod -MethodName StopService
 for ($i = 0; $i -lt 20 -and ($sv | Get-CimInstance).State -ne 'Stopped'; $i++) { Start-Sleep -Seconds 1 }
@@ -57,8 +59,12 @@ Get-NetTCPConnection -State Established -CimSession $c | Select-Object LocalPort
   arp: "Get-NetNeighbor -AddressFamily IPv4 -CimSession $c | Where-Object LinkLayerAddress | Select-Object InterfaceAlias, IPAddress, LinkLayerAddress, State",
   "shutdown-msg": r`shutdown /r /m \\$pc /t 600 /c "Bilgi Islem: guncelleme icin 10 dakika sonra yeniden baslayacak. Lutfen kaydedin."`,
   // Toplu işlem, AD, domain
-  "bulk-system": CIM, "bulk-system-clean": `Get-ScheduledTaskInfo -TaskName 'BT-TekSefer' -CimSession $c | Select-Object LastRunTime, LastTaskResult
-& { $ConfirmPreference = 'None'; Unregister-ScheduledTask -TaskName 'BT-TekSefer' -CimSession $c }`,
+  "bulk-system": CIM, "bulk-system-clean": `$gorev = Get-ScheduledTaskInfo -TaskName 'BT-TekSefer' -CimSession $c
+$gorev | Select-Object LastRunTime, LastTaskResult
+if ($gorev.LastTaskResult -ne 267009) {
+  $onay = $global:ConfirmPreference; $global:ConfirmPreference = 'None'
+  try { Unregister-ScheduledTask -TaskName 'BT-TekSefer' -CimSession $c } finally { $global:ConfirmPreference = $onay }
+}`,
   "local-admins": `Get-CimInstance Win32_Group -Filter "LocalAccount=True AND SID='S-1-5-32-544'" -CimSession $c | Get-CimAssociatedInstance -Association Win32_GroupUser | Select-Object Domain, Name, SID`,
   "trust-test": "nltest /server:$pc /sc_query:{{DOMAIN}}",
   "nltest-dc": "nltest /server:$pc /dsgetdc:{{FQDN}}",
@@ -67,6 +73,11 @@ Get-NetTCPConnection -State Established -CimSession $c | Select-Object LocalPort
   "time-sync": "w32tm /resync /computer:$pc /rediscover",
   // Oturum
   quser: `Get-CimInstance Win32_Process -Filter "Name='explorer.exe'" -CimSession $c | Select-Object SessionId, CreationDate, @{n='Hesap';e={ $x = $_ | Invoke-CimMethod -MethodName GetOwner; "$($x.Domain)\\$($x.User)" }}`,
+  logoff: "logoff {{OTURUM}} /server:$pc",
+  profilelist: `$yol = 'SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList'
+${anahtarlar("$yol")} | ForEach-Object {
+  [pscustomobject]@{ Anahtar = $_; Klasor = (${kayit("GetExpandedStringValue", '"$yol\\$_"', "'ProfileImagePath'")}).sValue; Durum = (${kayit("GetDWORDValue", '"$yol\\$_"', "'State'")}).uValue }
+}`,
   profiles: CIM, "profile-del": CIM, "profile-old": CIM, "logon-history": OLAY,
   // Yazıcı
   spooler: KUYRUK, "spooler-cmd": KUYRUK,
@@ -84,6 +95,12 @@ Get-NetTCPConnection -State Established -CimSession $c | Select-Object LocalPort
 }`,
   // Disk, donanım
   "disk-free": CIM, "disk-health": CIM, extend: CIM,
+  "disk-folders": dosya(r`Get-ChildItem U:\ -Directory -Force -ErrorAction SilentlyContinue | ForEach-Object {
+    $b = (Get-ChildItem "U:\$($_.Name)" -Recurse -File -Force -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum
+    [pscustomobject]@{ Klasor = $_.FullName; GB = [math]::Round($b / 1GB, 2) }
+  } | Sort-Object GB -Descending`, KLASOR),
+  "temp-clean": dosya(r`Remove-Item U:\Windows\Temp\*, U:\Users\*\AppData\Local\Temp\* -Recurse -Force -ErrorAction SilentlyContinue`),
+  acl: dosya(r`(Get-Acl U:\).Access | Select-Object IdentityReference, FileSystemRights, AccessControlType, IsInherited`, KLASOR),
   shadows: "Get-CimInstance Win32_ShadowCopy -CimSession $c | Select-Object InstallDate, VolumeName, ID",
   sysinfo: r`$os = Get-CimInstance Win32_OperatingSystem -CimSession $c; $cs = Get-CimInstance Win32_ComputerSystem -CimSession $c; $b = Get-CimInstance Win32_BIOS -CimSession $c
 [pscustomobject]@{
@@ -118,6 +135,15 @@ $sv | Invoke-CimMethod -MethodName StartService | Select-Object PSComputerName, 
 Get-CimInstance CIM_DataFile -Filter "Drive='C:' AND Path='\\Windows\\Minidump\\'" -CimSession $c | Select-Object Name, LastModified`,
   // Güvenlik
   "bl-status": "Get-CimInstance Win32_EncryptableVolume -Namespace root/cimv2/Security/MicrosoftVolumeEncryption -CimSession $c | Select-Object DriveLetter, @{n='Koruma';e={$_.ProtectionStatus -eq 1}}, @{n='Sifreli';e={$_.ConversionStatus -eq 1}}, EncryptionMethod",
+  "bl-key-local": `$v = Get-CimInstance Win32_EncryptableVolume -Namespace root/cimv2/Security/MicrosoftVolumeEncryption -Filter "DriveLetter='C:'" -CimSession $c
+($v | Invoke-CimMethod -MethodName GetKeyProtectors -Arguments @{ KeyProtectorType = [uint32]3 }).VolumeKeyProtectorID | Where-Object { $_ } | ForEach-Object {
+  [pscustomobject]@{ KeyProtectorId = $_; RecoveryPassword = ($v | Invoke-CimMethod -MethodName GetKeyProtectorNumericalPassword -Arguments @{ VolumeKeyProtectorID = $_ }).NumericalPassword }
+}`,
+  // Kayıt defterindeki Blob, sertifikanın kendisidir (Cert: sürücüsü uzak PC'yi okuyamaz).
+  certs: `$yol = 'SOFTWARE\\Microsoft\\SystemCertificates\\MY\\Certificates'
+${anahtarlar("$yol")} | Where-Object { $_ } | ForEach-Object {
+  New-Object Security.Cryptography.X509Certificates.X509Certificate2 (, [byte[]](${kayit("GetBinaryValue", '"$yol\\$_"', "'Blob'")}).uValue)
+} | Where-Object NotAfter -lt (Get-Date).AddDays(60) | Select-Object Subject, NotAfter, Thumbprint`,
   defender: `Get-CimInstance MSFT_MpComputerStatus ${DEFENDER} | Select-Object AMRunningMode, RealTimeProtectionEnabled, AntivirusSignatureLastUpdated, QuickScanEndTime`,
   "defender-scan": `Invoke-CimMethod -ClassName MSFT_MpSignature -MethodName Update ${DEFENDER} | Select-Object PSComputerName, ReturnValue
 Invoke-CimMethod -ClassName MSFT_MpScan -MethodName Start -Arguments @{ ScanType = [byte]1 } ${DEFENDER} | Select-Object PSComputerName, ReturnValue`,
@@ -125,6 +151,7 @@ Invoke-CimMethod -ClassName MSFT_MpScan -MethodName Start -Arguments @{ ScanType
 Get-CimInstance MSFT_MpThreat ${DEFENDER} | ForEach-Object { $ad[$_.ThreatID] = $_.ThreatName }
 Get-CimInstance MSFT_MpThreatDetection ${DEFENDER} | Sort-Object InitialDetectionTime -Descending | Select-Object -First 10 InitialDetectionTime, @{n='Tehdit';e={$ad[$_.ThreatID]}}, ActionSuccess, Resources`,
   activation: `Get-CimInstance SoftwareLicensingProduct -Filter "PartialProductKey IS NOT NULL AND ApplicationID='55c92734-d682-4d71-983e-d6ec3f16059f'" -CimSession $c | Select-Object Name, Description, @{n='Lisansli';e={$_.LicenseStatus -eq 1}}, GracePeriodRemaining, DiscoveredKeyManagementServiceMachineName`,
+  activate: r`cscript //nologo "$env:windir\System32\slmgr.vbs" $pc /ato`,
 };
 
 export function winrmsizEkle(komutlar) {
